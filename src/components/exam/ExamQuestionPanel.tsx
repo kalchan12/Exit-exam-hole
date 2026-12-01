@@ -4,7 +4,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, X as XIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
-import { DIFFICULTY_COLORS } from '@/lib/constants/exam';
+import { DIFFICULTY_COLORS, POINTS_PER_QUESTION } from '@/lib/constants/exam';
+import { toSafeImageUrl } from '@/lib/sanitizeUrl';
 
 interface ExamQuestionPanelProps {
   question: Question;
@@ -31,13 +32,18 @@ export default function ExamQuestionPanel({
   hasNext,
   hasPrevious,
 }: ExamQuestionPanelProps) {
+  const extraImage =
+    question.imageUrl && !question.question.includes(question.imageUrl)
+      ? toSafeImageUrl(question.imageUrl)
+      : null;
+
   return (
     <main className="flex-1 overflow-y-auto pr-2 pb-12 custom-scrollbar">
       <div className="max-w-[800px] mx-auto flex flex-col gap-8">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="bg-primary-container text-on-primary-container px-3 py-1 rounded-full text-label-xs font-bold shadow-sm">
-              Q.{String(index + 1).padStart(2, '0')}
+              Q.{String(index + 1).padStart(2, '0')} / {total}
             </div>
             <span className={DIFFICULTY_COLORS[question.difficulty] || 'badge-medium'}>
               {question.difficulty}
@@ -49,24 +55,38 @@ export default function ExamQuestionPanel({
               <span className="badge-hard">Incorrect</span>
             )}
           </div>
-          <div className="text-label-sm text-on-surface-variant">+2 Points</div>
+          <div className="text-label-sm text-on-surface-variant">+{POINTS_PER_QUESTION} Points</div>
         </div>
 
         <div className="text-body-lg text-on-surface leading-relaxed prose prose-lg max-w-none prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              img: ({...props}) => (
-                <img
-                  {...props}
-                  className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-6 border border-outline-variant shadow-sm"
-                />
-              ),
-              p: ({children}) => <p className="font-medium leading-relaxed">{children}</p>
+              img: ({ src, alt, ...props }) => {
+                const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                if (!safeSrc) return null;
+                return (
+                  <img
+                    {...props}
+                    src={safeSrc}
+                    alt={alt || 'Question diagram'}
+                    className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-6 border border-outline-variant shadow-sm"
+                  />
+                );
+              },
+              p: ({ children }) => <p className="font-medium leading-relaxed">{children}</p>,
             }}
           >
             {question.question}
           </ReactMarkdown>
+
+          {extraImage && (
+            <img
+              src={extraImage}
+              alt="Question diagram"
+              className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
+            />
+          )}
         </div>
 
         {question.options[0] && (
@@ -75,27 +95,29 @@ export default function ExamQuestionPanel({
               const isSelected = userAnswers[question.id] === option;
               const isCorrect = option === question.answer;
 
-              let containerClass = "group relative flex items-center p-4 rounded-xl border cursor-pointer transition-all overflow-hidden ";
-              let circleClass = "w-7 h-7 rounded-full border-2 flex items-center justify-center text-label-sm font-bold shrink-0 transition-colors ";
+              let containerClass =
+                'group relative flex items-center p-4 rounded-xl border cursor-pointer transition-all overflow-hidden ';
+              let circleClass =
+                'w-7 h-7 rounded-full border-2 flex items-center justify-center text-label-sm font-bold shrink-0 transition-colors ';
 
               if (isReviewMode) {
                 containerClass += isCorrect
-                  ? "border-secondary bg-secondary-fixed-dim/10"
+                  ? 'border-secondary bg-secondary-fixed-dim/10'
                   : isSelected
-                    ? "border-error bg-error-container/20"
-                    : "border-outline-variant bg-surface-container-lowest opacity-60";
+                    ? 'border-error bg-error-container/20'
+                    : 'border-outline-variant bg-surface-container-lowest opacity-60';
                 circleClass += isCorrect
-                  ? "border-secondary bg-secondary text-on-secondary"
+                  ? 'border-secondary bg-secondary text-on-secondary'
                   : isSelected
-                    ? "border-error bg-error text-on-error"
-                    : "border-outline text-on-surface-variant";
+                    ? 'border-error bg-error text-on-error'
+                    : 'border-outline text-on-surface-variant';
               } else {
                 containerClass += isSelected
-                  ? "border-primary bg-primary-container/10 shadow-sm"
-                  : "border-outline-variant bg-surface-container-lowest hover:border-primary-fixed-dim hover:shadow-sm";
+                  ? 'border-primary bg-primary-container/10 shadow-sm'
+                  : 'border-outline-variant bg-surface-container-lowest hover:border-primary-fixed-dim hover:shadow-sm';
                 circleClass += isSelected
-                  ? "border-primary bg-primary text-on-primary"
-                  : "border-outline text-on-surface-variant group-hover:border-primary-fixed-dim";
+                  ? 'border-primary bg-primary text-on-primary'
+                  : 'border-outline text-on-surface-variant group-hover:border-primary-fixed-dim';
               }
 
               return (
@@ -105,7 +127,6 @@ export default function ExamQuestionPanel({
                   disabled={isReviewMode}
                   className={containerClass}
                 >
-                  <div className="absolute inset-0 bg-primary-container opacity-0 peer-checked:opacity-10 transition-opacity" />
                   <div className="flex items-center gap-4 relative z-10 w-full">
                     <div className={circleClass}>
                       {isReviewMode && isCorrect ? (
@@ -128,7 +149,9 @@ export default function ExamQuestionPanel({
 
         {isReviewMode && question.explanation && (
           <div className="p-5 rounded-xl bg-primary-container/20 border border-primary/20 animate-in slide-in-from-bottom-2">
-            <span className="text-label-xs font-bold text-primary tracking-wider block mb-2">Detailed Analysis</span>
+            <span className="text-label-xs font-bold text-primary tracking-wider block mb-2">
+              Detailed Analysis
+            </span>
             <div className="text-body-base text-on-surface-variant leading-relaxed prose prose-sm max-w-none prose-p:text-on-surface-variant prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {question.explanation}

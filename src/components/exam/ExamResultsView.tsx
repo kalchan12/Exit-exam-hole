@@ -1,8 +1,10 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { BarChart3 } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
+import { XP_CORRECT_ANSWER, XP_EXAM_COMPLETED, XP_PERFECT_SCORE_BONUS } from '@/lib/constants/game';
 
 interface ExamResultsViewProps {
   quizScore: { correct: number; total: number };
@@ -32,12 +34,36 @@ export default function ExamResultsView({
   onRestart,
 }: ExamResultsViewProps) {
   const router = useRouter();
+  const answeredCount = Object.keys(userAnswers).length;
+  const pct = quizScore.total > 0 ? Math.round((quizScore.correct / quizScore.total) * 100) : 0;
+  const earnedXp =
+    answeredCount === 0
+      ? 0
+      : quizScore.correct * XP_CORRECT_ANSWER +
+        XP_EXAM_COMPLETED +
+        (quizScore.total > 0 && quizScore.correct === quizScore.total ? XP_PERFECT_SCORE_BONUS : 0);
+
+  const topicBreakdown = useMemo(() => {
+    const grouped = new Map<string, { total: number; correct: number }>();
+    for (const q of filteredQuestions) {
+      const current = grouped.get(q.topic) || { total: 0, correct: 0 };
+      current.total += 1;
+      if (userAnswers[q.id] === q.answer) current.correct += 1;
+      grouped.set(q.topic, current);
+    }
+    return Array.from(grouped.entries()).map(([topic, stats]) => ({
+      topic,
+      total: stats.total,
+      correct: stats.correct,
+      percent: Math.round((stats.correct / stats.total) * 100),
+    }));
+  }, [filteredQuestions, userAnswers]);
 
   return (
     <div className="card p-8 sm:p-12 text-center space-y-8 animate-in zoom-in-95 max-w-3xl mx-auto">
       <div className="space-y-2">
         <div className="text-5xl mb-4">
-          {Math.round((quizScore.correct / quizScore.total) * 100) >= 80 ? '\uD83C\uDF96\uFE0F' : Math.round((quizScore.correct / quizScore.total) * 100) >= 50 ? '\uD83D\uDCC4' : '\uD83D\uDC80'}
+          {pct >= 80 ? '\uD83C\uDF96\uFE0F' : pct >= 50 ? '\uD83D\uDCC4' : '\uD83D\uDC80'}
         </div>
         <h2 className="text-headline-2xl font-bold text-on-surface tracking-tight">
           Exam <span className="text-gradient">Results</span>
@@ -49,22 +75,30 @@ export default function ExamResultsView({
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-2xl mx-auto">
         <div className="p-5 rounded-xl bg-surface-container border border-outline-variant">
-          <div className="text-headline-2xl font-bold text-on-surface">{Math.round((quizScore.correct / quizScore.total) * 100)}%</div>
+          <div className="text-headline-2xl font-bold text-on-surface">{pct}%</div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">Score</div>
         </div>
         <div className="p-5 rounded-xl bg-surface-container border border-outline-variant">
-          <div className="text-headline-2xl font-bold text-primary">{quizScore.correct}/{quizScore.total}</div>
+          <div className="text-headline-2xl font-bold text-primary">
+            {quizScore.correct}/{quizScore.total}
+          </div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">Correct</div>
         </div>
         <div className="p-5 rounded-xl bg-surface-container border border-outline-variant">
-          <div className={`text-headline-2xl font-bold ${quizScore.correct === quizScore.total ? 'text-secondary' : 'text-accent-orange'}`}>
-            +{quizScore.correct * 10 + 50 + (quizScore.correct === quizScore.total ? 100 : 0)}
+          <div
+            className={`text-headline-2xl font-bold ${
+              quizScore.correct === quizScore.total ? 'text-secondary' : 'text-tertiary'
+            }`}
+          >
+            +{earnedXp}
           </div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">XP Earned</div>
         </div>
         <div className="p-5 rounded-xl bg-surface-container border border-outline-variant">
           <div className={`text-sm font-bold ${timeLeft === 0 ? 'text-error' : 'text-secondary'}`}>
-            {timeLeft === 0 ? "Time's up!" : formatTime((filteredQuestions.length * 60) - (timeLeft || 0))}
+            {timeLeft === 0
+              ? "Time's up!"
+              : formatTime(Math.max(0, filteredQuestions.length * 60 - (timeLeft || 0)))}
           </div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">Time</div>
         </div>
@@ -72,7 +106,7 @@ export default function ExamResultsView({
 
       <div className="p-5 rounded-xl bg-primary-container/30 border border-primary/20 max-w-xl mx-auto">
         <p className="text-headline-xl-mobile font-bold text-on-surface">
-          &quot;{getHumorMessage(Math.round((quizScore.correct / quizScore.total) * 100))}&quot;
+          &quot;{getHumorMessage(pct)}&quot;
         </p>
       </div>
 
@@ -81,34 +115,39 @@ export default function ExamResultsView({
           <BarChart3 className="w-4 h-4" /> Exam Breakdown
         </h3>
         <div className="space-y-4">
-          {Array.from(new Set(filteredQuestions.map(q => q.topic))).map(topic => {
-            const topicQs = filteredQuestions.filter(q => q.topic === topic);
-            const correctCount = topicQs.filter(q => userAnswers[q.id] === q.answer).length;
-            const percent = Math.round((correctCount / topicQs.length) * 100);
-
-            return (
-              <div key={topic} className="p-4 rounded-xl bg-surface-container border border-outline-variant group hover:border-primary/30 transition-all">
-                <div className="flex items-center justify-between mb-2.5">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center text-sm">
-                      {topicMeta[topic]?.icon || '\uD83D\uDCDD'}
-                    </div>
-                    <span className="text-label-sm font-bold text-on-surface">{topic}</span>
+          {topicBreakdown.map(({ topic, total, correct, percent }) => (
+            <div
+              key={topic}
+              className="p-4 rounded-xl bg-surface-container border border-outline-variant group hover:border-primary/30 transition-all"
+            >
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center text-sm">
+                    {topicMeta[topic]?.icon || '\uD83D\uDCDD'}
                   </div>
-                  <span className={`text-label-xs font-bold ${percent >= 70 ? 'text-secondary' : percent >= 50 ? 'text-tertiary' : 'text-error'}`}>
-                    {percent}%
-                  </span>
+                  <span className="text-label-sm font-bold text-on-surface">{topic}</span>
                 </div>
-                <div className="progress-bar">
-                  <div
-                    className={`progress-bar-fill ${percent >= 70 ? '!bg-secondary' : percent >= 50 ? '!bg-tertiary' : '!bg-error'}`}
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
-                <span className="text-label-xs text-on-surface-variant mt-1.5 block">{correctCount}/{topicQs.length} correct</span>
+                <span
+                  className={`text-label-xs font-bold ${
+                    percent >= 70 ? 'text-secondary' : percent >= 50 ? 'text-tertiary' : 'text-error'
+                  }`}
+                >
+                  {percent}%
+                </span>
               </div>
-            );
-          })}
+              <div className="progress-bar">
+                <div
+                  className={`progress-bar-fill ${
+                    percent >= 70 ? '!bg-secondary' : percent >= 50 ? '!bg-tertiary' : '!bg-error'
+                  }`}
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              <span className="text-label-xs text-on-surface-variant mt-1.5 block">
+                {correct}/{total} correct
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 

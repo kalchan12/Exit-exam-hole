@@ -4,9 +4,21 @@ import { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'rea
 import { useMounted } from '@/hooks/useMounted';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { getQuestions, type Question, invalidateQuestionsCache, DEPARTMENT_SOURCES } from '@/lib/dataLoader';
-import { getProgress, recordAnswer, recordExamCompleted, syncProgressToRemote } from '@/lib/progressManager';
-import { updateTopicAccuracy } from '@/lib/gamification';
+import {
+  getQuestions,
+  type Question,
+  invalidateQuestionsCache,
+  DEPARTMENT_SOURCES,
+  isBackendOffline,
+} from '@/lib/dataLoader';
+import {
+  getProgress,
+  recordAnswer,
+  recordExamCompleted,
+  syncProgressToRemote,
+  PROGRESS_UPDATED_EVENT,
+} from '@/lib/progressManager';
+import { getDailyChallenge, updateTopicAccuracy } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
 import { isAdmin } from '@/lib/rbac';
 import { deleteTopicQuestions } from '@/lib/supabaseLoader';
@@ -15,19 +27,60 @@ import ExamResultsView from '@/components/exam/ExamResultsView';
 import ExamNavigator from '@/components/exam/ExamNavigator';
 import ExamQuestionPanel from '@/components/exam/ExamQuestionPanel';
 import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
-import { Search, Timer, X, X as XIcon, ChevronLeft, BookOpen, Zap, Flame, FileText } from 'lucide-react';
-import { topicMeta, defaultMeta, TIMER_WARNING_SECONDS, TIMER_URGENT_SECONDS, BACK_LINK_CLASSES } from '@/lib/constants/exam';
+import {
+  Search,
+  Timer,
+  X,
+  X as XIcon,
+  ChevronLeft,
+  BookOpen,
+  Zap,
+  Flame,
+  FileText,
+  WifiOff,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  topicMeta,
+  defaultMeta,
+  SECONDS_PER_QUESTION,
+  TIMER_WARNING_SECONDS,
+  TIMER_URGENT_SECONDS,
+  BACK_LINK_CLASSES,
+} from '@/lib/constants/exam';
 import { PINNED_DEPARTMENTS } from '@/lib/constants/game';
+
+interface StoredExamSession {
+  userAnswers: Record<string, string>;
+  visitedIds: string[];
+  currentIndex: number;
+  timeLeft: number | null;
+  isDisclaimerAccepted: boolean;
+  isFinished: boolean;
+  isReviewMode: boolean;
+  quizScore: { correct: number; total: number };
+}
+
+function getSessionKey(examKey: string): string {
+  return `cs_exam_session_${examKey}`;
+}
 
 function ExamContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const department = searchParams.get('department') || null;
-  const examFromUrl = searchParams.get('exam') || searchParams.get('topic') || null;
+  const mode = searchParams.get('mode') || null;
+  const examFromUrl =
+    mode === 'daily'
+      ? 'Daily Challenge'
+      : searchParams.get('exam') || searchParams.get('topic') || null;
   const { user, profile } = useAuth();
 
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
+  const [loadingData, setLoadingData] = useState(true);
+  const [offlineMode, setOfflineMode] = useState(false);
+
   const [selectedCategory, setSelectedCategory] = useState<string | null>(examFromUrl);
   const [currentIndex, setCurrentIndex] = useState(0);
   const mounted = useMounted();
@@ -35,23 +88,43 @@ function ExamContent() {
   const [isFinished, setIsFinished] = useState(false);
   const [isReviewMode, setIsReviewMode] = useState(false);
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
+  const [visitedIds, setVisitedIds] = useState<Set<string>>(new Set());
   const [quizScore, setQuizScore] = useState({ correct: 0, total: 0 });
   const [isDisclaimerAccepted, setIsDisclaimerAccepted] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restoredKeyRef = useRef<string | null>(null);
 
-  const PINNED_DEPTS = PINNED_DEPARTMENTS;
+  // Sync URL -> state on Back/Forward navigation
+  useEffect(() => {
+    setSelectedCategory(examFromUrl);
+    if (!examFromUrl) {
+      setIsFinished(false);
+      setIsReviewMode(false);
+      setIsDisclaimerAccepted(false);
+      setTimeLeft(null);
+      restoredKeyRef.current = null;
+    }
+  }, [examFromUrl]);
+
+  // Hydrate progress after mount & subscribe to live updates
+  useEffect(() => {
+    const syncLocal = () => setProgressState(getProgress());
+    syncLocal();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncLocal);
+    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, syncLocal);
+  }, []);
 
   const sortedDeptEntries = useMemo(() => {
     return Object.entries(DEPARTMENT_SOURCES).sort(([a], [b]) => {
-      const aPinned = PINNED_DEPTS.includes(a);
-      const bPinned = PINNED_DEPTS.includes(b);
+      const aPinned = PINNED_DEPARTMENTS.includes(a);
+      const bPinned = PINNED_DEPARTMENTS.includes(b);
       if (aPinned && !bPinned) return -1;
       if (!aPinned && bPinned) return 1;
       return a.localeCompare(b);
     });
-  }, [PINNED_DEPTS]);
+  }, []);
 
   const filteredDeptEntries = useMemo(() => {
     if (!searchQuery) return sortedDeptEntries;
@@ -60,31 +133,47 @@ function ExamContent() {
     );
   }, [sortedDeptEntries, searchQuery]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRetry = false) => {
+    setLoadingData(true);
+    if (forceRetry) invalidateQuestionsCache();
     const allQs = await getQuestions();
     const excludeSources = ['Resource', 'Study Material', 'GitHub', 'Local'];
-    const examQs = allQs.filter(q => 
-      q.source && !excludeSources.includes(q.source)
-    );
+    const examQs = allQs.filter(q => q.source && !excludeSources.includes(q.source));
     setQuestions(examQs);
-    
+    setOfflineMode(isBackendOffline());
+
     const sourceSet = new Set(examQs.map(q => q.source));
     setTopics(Array.from(sourceSet).sort());
+    setLoadingData(false);
   }, []);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
+  // Precompute counts by source in O(Q)
+  const countsBySource = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const q of questions) {
+      map.set(q.source, (map.get(q.source) || 0) + 1);
+    }
+    return map;
+  }, [questions]);
+
   const handleDeleteTopic = async (e: React.MouseEvent, topic: string) => {
     e.stopPropagation();
-    if (!confirm(`Are you sure you want to delete the entire "${topic}" exam? This will remove all its questions from the database.`)) return;
+    if (
+      !confirm(
+        `Are you sure you want to delete the entire "${topic}" exam? This will remove all its questions from the database.`,
+      )
+    ) {
+      return;
+    }
 
     try {
       const success = await deleteTopicQuestions(topic);
       if (success) {
-        invalidateQuestionsCache();
-        await loadData();
+        await loadData(true);
       } else {
         alert('Failed to delete questions from Supabase.');
       }
@@ -95,45 +184,130 @@ function ExamContent() {
   };
 
   const filteredQuestions = useMemo(() => {
-    let filtered = questions;
-    if (selectedCategory && selectedCategory !== 'all') {
-      filtered = filtered.filter((q) => q.source === selectedCategory);
+    if (!selectedCategory) return [];
+    if (selectedCategory === 'Daily Challenge') {
+      const indices = getDailyChallenge(questions.length);
+      return indices.map(i => questions[i]).filter(Boolean);
     }
-    return filtered;
+    if (selectedCategory === 'all') return questions;
+    return questions.filter(q => q.source === selectedCategory);
   }, [questions, selectedCategory]);
 
+  // Restore sessionStorage state when entering an exam
+  useEffect(() => {
+    if (!selectedCategory || filteredQuestions.length === 0) return;
+    if (restoredKeyRef.current === selectedCategory) return;
+    restoredKeyRef.current = selectedCategory;
+
+    try {
+      const raw = sessionStorage.getItem(getSessionKey(selectedCategory));
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredExamSession;
+        setUserAnswers(parsed.userAnswers || {});
+        setVisitedIds(new Set(parsed.visitedIds || []));
+        setCurrentIndex(
+          Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
+        );
+        setTimeLeft(parsed.timeLeft ?? null);
+        setIsDisclaimerAccepted(Boolean(parsed.isDisclaimerAccepted));
+        setIsFinished(Boolean(parsed.isFinished));
+        setIsReviewMode(Boolean(parsed.isReviewMode));
+        setQuizScore(parsed.quizScore || { correct: 0, total: filteredQuestions.length });
+        return;
+      }
+    } catch {
+      /* ignore corrupt session state */
+    }
+
+    setUserAnswers({});
+    setVisitedIds(new Set());
+    setCurrentIndex(0);
+    setTimeLeft(null);
+    setIsFinished(false);
+    setIsReviewMode(false);
+    setQuizScore({ correct: 0, total: 0 });
+    setIsDisclaimerAccepted(false);
+  }, [selectedCategory, filteredQuestions.length]);
+
+  // Persist exam session to sessionStorage while active
+  useEffect(() => {
+    if (!selectedCategory || !isDisclaimerAccepted) return;
+    try {
+      const payload: StoredExamSession = {
+        userAnswers,
+        visitedIds: Array.from(visitedIds),
+        currentIndex,
+        timeLeft,
+        isDisclaimerAccepted,
+        isFinished,
+        isReviewMode,
+        quizScore,
+      };
+      sessionStorage.setItem(getSessionKey(selectedCategory), JSON.stringify(payload));
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [
+    selectedCategory,
+    userAnswers,
+    visitedIds,
+    currentIndex,
+    timeLeft,
+    isDisclaimerAccepted,
+    isFinished,
+    isReviewMode,
+    quizScore,
+  ]);
+
   const currentQuestion = filteredQuestions[currentIndex];
+
+  // Track visited questions for Skipped indicator
+  useEffect(() => {
+    if (!currentQuestion || !isDisclaimerAccepted || isFinished || isReviewMode) return;
+    setVisitedIds(prev => {
+      if (prev.has(currentQuestion.id)) return prev;
+      const next = new Set(prev);
+      next.add(currentQuestion.id);
+      return next;
+    });
+  }, [currentQuestion, isDisclaimerAccepted, isFinished, isReviewMode]);
 
   const handleSelectAnswer = useCallback(
     (answer: string) => {
       if (isReviewMode || !currentQuestion) return;
-      
+
       const isCorrect = answer === currentQuestion.answer;
       setUserAnswers(prev => ({ ...prev, [currentQuestion.id]: answer }));
-      
-      const newState = recordAnswer(currentQuestion.id, isCorrect, currentQuestion.topic);
+
+      recordAnswer(currentQuestion.id, isCorrect, currentQuestion.topic);
       updateTopicAccuracy(currentQuestion.topic, isCorrect);
-      setProgressState(newState);
+      setProgressState(getProgress());
       if (user) syncProgressToRemote(user.id);
     },
-    [currentQuestion, user, isReviewMode]
+    [currentQuestion, user, isReviewMode],
   );
 
-  const handleFinish = () => {
-    if (filteredQuestions.length === 0) return;
+  const handleFinish = useCallback(() => {
+    if (isFinished || isReviewMode || filteredQuestions.length === 0) return;
+
     let correct = 0;
     filteredQuestions.forEach(q => {
       if (userAnswers[q.id] === q.answer) correct++;
     });
-    recordExamCompleted(correct, filteredQuestions.length);
-    setProgressState(getProgress());
+
+    if (Object.keys(userAnswers).length > 0) {
+      recordExamCompleted(correct, filteredQuestions.length);
+      setProgressState(getProgress());
+      if (user) syncProgressToRemote(user.id);
+    }
+
     setQuizScore({ correct, total: filteredQuestions.length });
     setIsFinished(true);
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, [isFinished, isReviewMode, filteredQuestions, userAnswers, user]);
 
   const formatTime = (seconds: number): string => {
     const hrs = Math.floor(seconds / 3600);
@@ -145,11 +319,13 @@ function ExamContent() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
+  // Start / resume countdown only during active live exam (never in finished or review mode)
   useEffect(() => {
-    if (!isDisclaimerAccepted || filteredQuestions.length === 0) return;
+    if (!isDisclaimerAccepted || isFinished || isReviewMode || filteredQuestions.length === 0) {
+      return;
+    }
 
-    const totalSeconds = filteredQuestions.length * 60;
-    setTimeLeft(totalSeconds);
+    setTimeLeft(prev => (prev === null ? filteredQuestions.length * SECONDS_PER_QUESTION : prev));
 
     timerRef.current = setInterval(() => {
       setTimeLeft(prev => {
@@ -159,39 +335,46 @@ function ExamContent() {
     }, 1000);
 
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     };
-  }, [isDisclaimerAccepted, filteredQuestions.length]);
+  }, [isDisclaimerAccepted, isFinished, isReviewMode, filteredQuestions.length]);
 
   useEffect(() => {
-    if (isFinished && timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  }, [isFinished]);
-
-  useEffect(() => {
-    if (timeLeft === 0 && !isFinished) {
+    if (timeLeft === 0 && !isFinished && !isReviewMode) {
       handleFinish();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, isFinished]);
+  }, [timeLeft, isFinished, isReviewMode, handleFinish]);
 
   const handleNext = useCallback(() => {
     if (currentIndex < filteredQuestions.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+      setCurrentIndex(prev => prev + 1);
     }
   }, [currentIndex, filteredQuestions.length]);
 
   const handlePrevious = useCallback(() => {
     if (currentIndex > 0) {
-      setCurrentIndex((prev) => prev - 1);
+      setCurrentIndex(prev => prev - 1);
     }
   }, [currentIndex]);
 
+  const clearCurrentSession = useCallback(() => {
+    if (selectedCategory) {
+      try {
+        sessionStorage.removeItem(getSessionKey(selectedCategory));
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [selectedCategory]);
+
   const resetExam = () => {
+    clearCurrentSession();
     setCurrentIndex(0);
     setUserAnswers({});
+    setVisitedIds(new Set());
     setIsFinished(false);
     setIsReviewMode(false);
     setQuizScore({ correct: 0, total: 0 });
@@ -204,47 +387,61 @@ function ExamContent() {
   };
 
   const getHumorMessage = (percentage: number) => {
-    if (percentage === 100) return "Final Boss of nerds.";
-    if (percentage > 90) return "you are a nerd.";
-    if (percentage > 80) return "You are smart.";
-    if (percentage > 70) return "not bad.";
-    if (percentage === 67) return "6 7 genz memes.";
-    if (percentage >= 60) return "mid.";
-    if (percentage > 50) return "almost human?";
-    if (percentage === 50) return "You almost died but god had mercy for you at last minute.";
-    if (percentage >= 30) return "you are cooked.";
-    if (percentage >= 20) return "you are dumb as fuck.";
-    return "go see a doctor.";
+    if (percentage === 100) return 'Final Boss of nerds.';
+    if (percentage > 90) return 'you are a nerd.';
+    if (percentage > 80) return 'You are smart.';
+    if (percentage > 70) return 'not bad.';
+    if (percentage === 67) return '6 7 genz memes.';
+    if (percentage >= 60) return 'mid.';
+    if (percentage > 50) return 'almost human?';
+    if (percentage === 50) return 'You almost died but god had mercy for you at last minute.';
+    if (percentage >= 30) return 'you are cooked.';
+    if (percentage >= 20) return 'keep grinding — review your mistakes!';
+    return 'time to hit the notes and try again!';
   };
 
   const progress = progressState;
 
-  if (!mounted) return null;
+  if (!mounted || loadingData) return <PageSkeleton />;
 
   // --- DEPARTMENT LISTING ---
   if (!department && !selectedCategory) {
     return (
       <div className="space-y-6 py-4">
-        <Link 
-          href="/dashboard"
-          className={BACK_LINK_CLASSES}
-        >
+        <Link href="/dashboard" className={BACK_LINK_CLASSES}>
           <ChevronLeft className="w-4 h-4" />
           Return to Dashboard
         </Link>
+
+        {offlineMode && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-tertiary-fixed-dim/20 border border-tertiary/30 text-on-surface text-label-sm">
+            <div className="flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-tertiary shrink-0" />
+              <span>Cloud sync is paused/offline — practicing with local curated exam sets.</span>
+            </div>
+            <button
+              onClick={() => loadData(true)}
+              className="inline-flex items-center gap-1.5 text-label-xs font-bold text-primary hover:underline"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry Cloud
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-start gap-6">
           <div className="flex-1">
             <h1 className="text-headline-2xl font-bold text-on-surface">Exit Exam</h1>
             <p className="text-body-base text-on-surface-variant mt-1">
-              Select your department to access authentic past-year exit exam questions, precisely timed to build your competitive edge.
+              Select your department to access authentic past-year exit exam questions, timed to build your competitive edge.
             </p>
           </div>
           <div className="card bg-surface-container/60 backdrop-blur-sm p-4 shrink-0 flex items-center gap-5 min-w-[240px] self-start">
             <div className="text-center flex-1">
               <div className="flex items-center justify-center gap-1.5">
                 <Zap className="w-4 h-4 text-primary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">{progress.xp.toLocaleString()}</span>
+                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                  {progress.xp.toLocaleString()}
+                </span>
               </div>
               <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">XP</div>
             </div>
@@ -252,7 +449,9 @@ function ExamContent() {
             <div className="text-center flex-1">
               <div className="flex items-center justify-center gap-1.5">
                 <Flame className="w-4 h-4 text-secondary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">{progress.streak}</span>
+                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                  {progress.streak}
+                </span>
               </div>
               <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">Day Streak</div>
             </div>
@@ -260,14 +459,15 @@ function ExamContent() {
             <div className="text-center flex-1">
               <div className="flex items-center justify-center gap-1.5">
                 <FileText className="w-4 h-4 text-tertiary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">{questions.length.toLocaleString()}</span>
+                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                  {questions.length.toLocaleString()}
+                </span>
               </div>
               <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">Exam Qs</div>
             </div>
           </div>
         </div>
 
-        {/* Search */}
         <div className="relative max-w-2xl mx-auto">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
           <input
@@ -282,12 +482,13 @@ function ExamContent() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {filteredDeptEntries.map(([dept, sources], index) => {
-            const count = questions.filter(q => sources.includes(q.source)).length;
-            const meta = dept === 'Computer Science'
-              ? { icon: '💻', gradient: 'from-emerald-500/20 to-teal-500/20' }
-              : dept === 'Software Engineering'
-                ? { icon: '🛠️', gradient: 'from-rose-500/20 to-pink-500/20' }
-                : defaultMeta;
+            const count = sources.reduce((sum, src) => sum + (countsBySource.get(src) || 0), 0);
+            const meta =
+              dept === 'Computer Science'
+                ? { icon: '💻' }
+                : dept === 'Software Engineering'
+                  ? { icon: '🛠️' }
+                  : defaultMeta;
             return (
               <button
                 key={dept}
@@ -295,8 +496,6 @@ function ExamContent() {
                 style={{ animationDelay: `${index * 40}ms` }}
                 className="card-hover flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4"
               >
-                
-
                 <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
                   {meta.icon}
                 </div>
@@ -321,7 +520,9 @@ function ExamContent() {
         {searchQuery && filteredDeptEntries.length === 0 && (
           <div className="text-center py-12">
             <div className="text-4xl mb-4 opacity-40">🔍</div>
-            <p className="text-on-surface-variant text-sm">No departments matching &quot;{searchQuery}&quot;</p>
+            <p className="text-on-surface-variant text-sm">
+              No departments matching &quot;{searchQuery}&quot;
+            </p>
           </div>
         )}
       </div>
@@ -339,12 +540,22 @@ function ExamContent() {
             <ChevronLeft className="w-4 h-4" />
             All Departments
           </button>
-          <div className="text-center py-20">
+          <div className="text-center py-20 space-y-3">
             <p className="text-on-surface-variant">No exam sets found for this department.</p>
+            {offlineMode && (
+              <button onClick={() => loadData(true)} className="btn-secondary text-label-sm">
+                Retry Cloud Sync
+              </button>
+            )}
           </div>
         </div>
       );
     }
+
+    const deptQuestionTotal = sourcesInDept.reduce(
+      (sum, src) => sum + (countsBySource.get(src) || 0),
+      0,
+    );
 
     return (
       <div className="space-y-6 py-4">
@@ -358,7 +569,10 @@ function ExamContent() {
             <h1 className="text-headline-2xl font-bold text-on-surface">{department}</h1>
             <span className="flex items-center gap-1.5 text-label-sm text-on-surface-variant">
               <FileText className="w-3.5 h-3.5 text-primary" />
-              <span className="font-semibold text-on-surface tabular-nums">{questions.filter(q => sourcesInDept.includes(q.source)).length.toLocaleString()}</span> Exam Qs
+              <span className="font-semibold text-on-surface tabular-nums">
+                {deptQuestionTotal.toLocaleString()}
+              </span>{' '}
+              Exam Qs
             </span>
           </div>
           <p className="text-body-base text-on-surface-variant mt-1">
@@ -370,55 +584,68 @@ function ExamContent() {
           {examTopics
             .filter(topic => topic !== 'past_exam')
             .map((topic, index) => {
-            const is2017 = topic === 'Exit Exam 2017' || topic === 'Archived Exams';
-            const displayTitle = topic;
-            const displayDesc = is2017 
-              ? "Enter the 2017 Vault! This is based on actual materials, but we're still in active review mode."
-              : `Official ${topic} certification and exit exam questions provided for academic preparation.`;
-            
-            const meta = topicMeta[topic] || defaultMeta;
-            const count = questions.filter(q => q.source === topic).length;
-            const userIsAdmin = isAdmin(profile);
-            return (
-              <button
-                key={topic}
-                onClick={() => {
-                  setSelectedCategory(topic);
-                  setIsDisclaimerAccepted(false);
-                  router.push(`/exam?department=${encodeURIComponent(department)}&exam=${encodeURIComponent(topic)}`);
-                }}
-                style={{ animationDelay: `${index * 40}ms` }}
-                className="card-hover flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4"
-              >
-                <div className="absolute top-3 right-3 z-10 flex gap-2">
-                  {userIsAdmin && (
-                    <button
-                      onClick={(e) => handleDeleteTopic(e, topic)}
-                      className="p-1.5 rounded-lg bg-error-container/30 hover:bg-error-container group/del transition-all cursor-pointer"
-                      title="Delete this topic from Supabase"
-                      aria-label="Delete topic from Supabase"
-                    >
-                      <XIcon className="w-3.5 h-3.5 text-error" />
-                    </button>
-                  )}
-                </div>
+              const is2017 = topic === 'Exit Exam 2017' || topic === 'Archived Exams';
+              const displayDesc = is2017
+                ? "Enter the 2017 Vault! This is based on actual materials, but we're still in active review mode."
+                : `Official ${topic} certification and exit exam questions provided for academic preparation.`;
 
-                <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
-                  {is2017 ? '🎓' : meta.icon}
+              const meta = topicMeta[topic] || defaultMeta;
+              const count = countsBySource.get(topic) || 0;
+              const userIsAdmin = isAdmin(profile ?? user);
+
+              const openExam = () => {
+                setSelectedCategory(topic);
+                setIsDisclaimerAccepted(false);
+                router.push(
+                  `/exam?department=${encodeURIComponent(department)}&exam=${encodeURIComponent(topic)}`,
+                );
+              };
+
+              return (
+                <div
+                  key={topic}
+                  role="button"
+                  tabIndex={0}
+                  onClick={openExam}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openExam();
+                    }
+                  }}
+                  style={{ animationDelay: `${index * 40}ms` }}
+                  className="card-hover relative flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4"
+                >
+                  {userIsAdmin && (
+                    <div className="absolute top-3 right-3 z-10 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={e => handleDeleteTopic(e, topic)}
+                        className="p-1.5 rounded-lg bg-error-container/30 hover:bg-error-container transition-all cursor-pointer"
+                        title="Delete this topic from Supabase"
+                        aria-label={`Delete ${topic} from Supabase`}
+                      >
+                        <XIcon className="w-3.5 h-3.5 text-error" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                    {is2017 ? '🎓' : meta.icon}
+                  </div>
+                  <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left">
+                    {topic}
+                  </h3>
+                  <p className="text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
+                    {displayDesc}
+                  </p>
+                  <div className="flex items-center gap-2 mt-auto">
+                    <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
+                    <span className="text-label-xs text-on-surface-variant">Questions</span>
+                  </div>
                 </div>
-                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left">
-                  {displayTitle}
-                </h3>
-                <p className="text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
-                   {displayDesc}
-                </p>
-                <div className="flex items-center gap-2 mt-auto">
-                  <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                  <span className="text-label-xs text-on-surface-variant">Questions</span>
-                </div>
-              </button>
-            );
-          })}
+              );
+            })}
         </div>
       </div>
     );
@@ -455,7 +682,11 @@ function ExamContent() {
         topicMeta={topicMeta}
         formatTime={formatTime}
         getHumorMessage={getHumorMessage}
-        onReview={() => { setIsFinished(false); setIsReviewMode(true); setCurrentIndex(0); }}
+        onReview={() => {
+          setIsFinished(false);
+          setIsReviewMode(true);
+          setCurrentIndex(0);
+        }}
         onRestart={resetExam}
       />
     );
@@ -464,12 +695,15 @@ function ExamContent() {
   // --- LIVE EXAM ---
   return (
     <div className="flex flex-col h-full">
-      {/* Sticky Header Bar */}
-      <header className="h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-margin-desktop shrink-0 z-10 shadow-sm">
+      <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm">
         <div className="flex items-center gap-4">
           <button
             onClick={() => {
-              if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+              if (timerRef.current) {
+                clearInterval(timerRef.current);
+                timerRef.current = null;
+              }
+              clearCurrentSession();
               setTimeLeft(null);
               setSelectedCategory(null);
               if (department) {
@@ -486,24 +720,44 @@ function ExamContent() {
           <div className="h-5 w-px bg-outline-variant hidden md:block" />
           <div className="bg-surface-container-high px-3 py-1 rounded-full flex items-center gap-2">
             <BookOpen className="w-3.5 h-3.5 text-primary" />
-            <span className="text-label-xs text-on-surface font-medium">{selectedCategory === 'all' ? 'Full Mock' : selectedCategory}</span>
+            <span className="text-label-xs text-on-surface font-medium">
+              {selectedCategory === 'all' ? 'Full Mock' : selectedCategory}
+            </span>
           </div>
         </div>
 
         <div className="hidden sm:flex items-center gap-6 absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <span className="text-body-base text-on-surface-variant font-medium">Question {currentIndex + 1} of {filteredQuestions.length}</span>
-          {timeLeft !== null && (
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all ${
-              timeLeft <= TIMER_WARNING_SECONDS
-                ? 'bg-error-container/30 border-error/40'
-                : timeLeft <= TIMER_URGENT_SECONDS
-                  ? 'bg-tertiary-fixed-dim/30 border-tertiary/40'
-                  : 'bg-secondary-fixed-dim/30 border-secondary/40'
-            }`}>
-              <Timer className={`w-4 h-4 ${timeLeft <= TIMER_WARNING_SECONDS ? 'text-error' : timeLeft <= TIMER_URGENT_SECONDS ? 'text-tertiary' : 'text-secondary'}`} />
-              <span className={`font-mono text-sm font-bold tabular-nums tracking-tight ${
-                timeLeft <= TIMER_WARNING_SECONDS ? 'text-error' : timeLeft <= TIMER_URGENT_SECONDS ? 'text-tertiary' : 'text-secondary'
-              }`}>
+          <span className="text-body-base text-on-surface-variant font-medium">
+            Question {currentIndex + 1} of {filteredQuestions.length}
+          </span>
+          {timeLeft !== null && !isReviewMode && (
+            <div
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all ${
+                timeLeft <= TIMER_WARNING_SECONDS
+                  ? 'bg-error-container/30 border-error/40'
+                  : timeLeft <= TIMER_URGENT_SECONDS
+                    ? 'bg-tertiary-fixed-dim/30 border-tertiary/40'
+                    : 'bg-secondary-fixed-dim/30 border-secondary/40'
+              }`}
+            >
+              <Timer
+                className={`w-4 h-4 ${
+                  timeLeft <= TIMER_WARNING_SECONDS
+                    ? 'text-error'
+                    : timeLeft <= TIMER_URGENT_SECONDS
+                      ? 'text-tertiary'
+                      : 'text-secondary'
+                }`}
+              />
+              <span
+                className={`font-mono text-sm font-bold tabular-nums tracking-tight ${
+                  timeLeft <= TIMER_WARNING_SECONDS
+                    ? 'text-error'
+                    : timeLeft <= TIMER_URGENT_SECONDS
+                      ? 'text-tertiary'
+                      : 'text-secondary'
+                }`}
+              >
                 {formatTime(timeLeft)}
               </span>
             </div>
@@ -511,28 +765,54 @@ function ExamContent() {
         </div>
 
         <div className="flex items-center gap-3">
-          {timeLeft !== null && (
+          {timeLeft !== null && !isReviewMode && (
             <div className="sm:hidden flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant">
-              <Timer className={`w-3.5 h-3.5 ${timeLeft <= TIMER_WARNING_SECONDS ? 'text-error' : timeLeft <= TIMER_URGENT_SECONDS ? 'text-tertiary' : 'text-secondary'}`} />
-              <span className={`font-mono text-xs font-bold tabular-nums ${timeLeft <= TIMER_WARNING_SECONDS ? 'text-error' : timeLeft <= TIMER_URGENT_SECONDS ? 'text-tertiary' : 'text-secondary'}`}>
+              <Timer
+                className={`w-3.5 h-3.5 ${
+                  timeLeft <= TIMER_WARNING_SECONDS
+                    ? 'text-error'
+                    : timeLeft <= TIMER_URGENT_SECONDS
+                      ? 'text-tertiary'
+                      : 'text-secondary'
+                }`}
+              />
+              <span
+                className={`font-mono text-xs font-bold tabular-nums ${
+                  timeLeft <= TIMER_WARNING_SECONDS
+                    ? 'text-error'
+                    : timeLeft <= TIMER_URGENT_SECONDS
+                      ? 'text-tertiary'
+                      : 'text-secondary'
+                }`}
+              >
                 {formatTime(timeLeft)}
               </span>
             </div>
           )}
-          <button
-            onClick={handleFinish}
-            disabled={Object.keys(userAnswers).length === 0}
-            className="btn-primary text-label-xs py-2 disabled:opacity-50"
-          >
-            Submit Exam
-          </button>
+          {isReviewMode ? (
+            <button
+              onClick={() => {
+                setIsReviewMode(false);
+                setIsFinished(true);
+              }}
+              className="btn-primary text-label-xs py-2"
+            >
+              Back to Results
+            </button>
+          ) : (
+            <button
+              onClick={handleFinish}
+              disabled={Object.keys(userAnswers).length === 0}
+              className="btn-primary text-label-xs py-2 disabled:opacity-50"
+            >
+              Submit Exam
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Main Content */}
       {currentQuestion ? (
-        <div className="flex-1 flex overflow-hidden max-w-[1280px] w-full mx-auto px-margin-desktop gap-gutter py-6">
-          {/* Left: Question Panel */}
+        <div className="flex-1 flex overflow-hidden max-w-[1280px] w-full mx-auto px-4 lg:px-margin-desktop gap-gutter py-6">
           <ExamQuestionPanel
             question={currentQuestion}
             index={currentIndex}
@@ -545,24 +825,25 @@ function ExamContent() {
             hasNext={currentIndex < filteredQuestions.length - 1}
             hasPrevious={currentIndex > 0}
           />
-          {/* Right: Navigator Sidebar */}
 
-          {/* Right: Navigator Sidebar */}
           <ExamNavigator
             filteredQuestions={filteredQuestions}
             userAnswers={userAnswers}
+            visitedQuestionIds={visitedIds}
             currentIndex={currentIndex}
             isReviewMode={isReviewMode}
-            onNavigate={(idx) => setCurrentIndex(idx)}
+            onNavigate={idx => setCurrentIndex(idx)}
             onFinish={handleFinish}
+            onBackToResults={() => {
+              setIsReviewMode(false);
+              setIsFinished(true);
+            }}
           />
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center p-10">
-          <div className="text-center">
-            <div className="card p-10">
-              <p className="text-on-surface-variant">No exam questions found for this topic.</p>
-            </div>
+          <div className="card p-10 text-center">
+            <p className="text-on-surface-variant">No exam questions found for this topic.</p>
           </div>
         </div>
       )}
