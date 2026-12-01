@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "seed:static": "bun run scripts/build-static-data.ts",
     "analyze": "ANALYZE=true next build"
   },
   "dependencies": {

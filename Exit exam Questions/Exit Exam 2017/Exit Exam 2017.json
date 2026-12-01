@@ -11,7 +11,11 @@
     "answer": "The security design and application has no effect on the performance",
     "explanation": "Security mechanisms always impact system performance because they consume resources such as CPU and memory. Therefore, saying security has no effect on performance is incorrect.",
     "topic": "Computer Ethics",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q2",
@@ -25,7 +29,11 @@
     "answer": "Removing X from X→WXYZ returns the relation R to first normal form",
     "explanation": "Removing the determinant (X) breaks the dependency relationship. This does not correctly describe normalization and violates the concept of 2NF.",
     "topic": "Database",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q3",
@@ -36,10 +44,14 @@
       "LIFO",
       "None"
     ],
-    "answer": "D) None",
+    "answer": "None",
     "explanation": "Queue uses FIFO (First In First Out), which is not listed in the options.",
     "topic": "Data Structures",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q4",
@@ -53,7 +65,11 @@
     "answer": "Functional requirement of the system",
     "explanation": "Use case diagrams describe system interactions and functionality, which represent functional requirements.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q5",
@@ -67,7 +83,11 @@
     "answer": "The opcode contains 4 bit",
     "explanation": "In a 16-bit instruction format, the opcode is typically 3 bits, not 4 bits.",
     "topic": "Computer Architecture",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q6",
@@ -78,10 +98,14 @@
       "0.0.0.0",
       "255.255.255.255"
     ],
-    "answer": "B) 127.0.0.1",
+    "answer": "127.0.0.1",
     "explanation": "127.0.0.1 is the loopback address used to refer to the local machine.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q7",
@@ -95,7 +119,11 @@
     "answer": "Start → A → D → E → F → G",
     "explanation": "DFS explores as deep as possible before backtracking, following a path like Start → A → D → E → F → G.",
     "topic": "Algorithms",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q8",
@@ -106,10 +134,14 @@
       "8 bit",
       "6 bit"
     ],
-    "answer": "C) 8 bit",
+    "answer": "8 bit",
     "explanation": "2 bits are needed for 3 operations and 3 bits for 6 operations, plus control bits, totaling 8 bits.",
     "topic": "Computer Architecture",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q9",
@@ -120,10 +152,14 @@
       "queue underflow",
       "None"
     ],
-    "answer": "C) queue underflow",
+    "answer": "queue underflow",
     "explanation": "After removing all elements, an extra dequeue operation causes underflow.",
     "topic": "Data Structures",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q10",
@@ -137,7 +173,11 @@
     "answer": "Maintenance is software testing",
     "explanation": "Software maintenance involves fixing, updating, and improving systems, not testing.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q11",
@@ -151,7 +191,11 @@
     "answer": "First normal form is created by creating new relation from weak attributes",
     "explanation": "1NF ensures atomic values and removes repeating groups. It is not about creating relations from weak attributes.",
     "topic": "Database",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q12",
@@ -165,7 +209,11 @@
     "answer": "P1 is waiting for Pj to release a resource",
     "explanation": "In a wait-for graph, an edge P1 → Pj means P1 is waiting for a resource held by Pj.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q13",
@@ -179,7 +227,11 @@
     "answer": "A + B = 0",
     "explanation": "With A = 0, OR operation gives A + B = B. The expected answer assumes B = 0 case, though the question is ambiguous.",
     "topic": "Digital Logic",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q14",
@@ -193,7 +245,11 @@
     "answer": "create table employee(empID varchar(10))",
     "explanation": "Correct SQL syntax is CREATE TABLE table_name (column datatype).",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q15",
@@ -207,7 +263,11 @@
     "answer": "DHCP",
     "explanation": "DHCP dynamically assigns IP addresses to devices in a network.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q16",
@@ -221,7 +281,11 @@
     "answer": "C) This is from Subclass1, This is from Subclass2, This is from Superclass",
     "explanation": "This is runtime polymorphism (method overriding):\n\n- `a2 = new Subclass1()` → calls `Subclass1` `display()`\n- `a3 = new Subclass2()` → calls `Subclass2` `display()`\n- `a1 = new Superclass()` → calls `Superclass` `display()`",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q17",
@@ -235,7 +299,11 @@
     "answer": "NAND is constructed using negative-AND",
     "explanation": "By De Morgan’s law, NAND = NOT(AND), meaning it is constructed using negative-AND.",
     "topic": "Digital Logic",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q18",
@@ -249,7 +317,11 @@
     "answer": "const int x = 5;",
     "explanation": "The 'const' keyword is used in C++ to define constant variables.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q19",
@@ -263,7 +335,11 @@
     "answer": "Default constructor is provided if none defined",
     "explanation": "Java automatically provides a default constructor if none is defined.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q20",
@@ -277,7 +353,11 @@
     "answer": "C) O(n²)",
     "explanation": "Case 1 → O(1), Case 2 → O(n), Case 3 → Nested loops:\n∑ i=0 to n of i = n(n-1)/2 ⇒ O(n²).\n\nOverall time complexity = worst case = O(n²).",
     "topic": "Algorithms",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q21",
@@ -288,10 +368,14 @@
       "255.255.255.255",
       "0.0.0.0"
     ],
-    "answer": "D) 0.0.0.0",
+    "answer": "0.0.0.0",
     "explanation": "0.0.0.0 represents the default route used when no specific route matches.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q22",
@@ -305,7 +389,11 @@
     "answer": "Counter",
     "explanation": "Combinational circuits depend only on current inputs and have no memory.",
     "topic": "Digital Logic",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q23",
@@ -319,7 +407,11 @@
     "answer": "Grant select, insert, update on customer to john",
     "explanation": "Correct syntax is GRANT privileges ON table TO user.",
     "topic": "Database",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q24",
@@ -330,10 +422,14 @@
       "Passive attack",
       "Forgery"
     ],
-    "answer": "D) Forgery",
+    "answer": "Forgery",
     "explanation": "This is an integrity attack involving modification of system data, which falls under forgery.",
     "topic": "Computer Ethics",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q25",
@@ -344,10 +440,14 @@
       "Combinational circuit",
       "AND-OR logic"
     ],
-    "answer": "B) Sequential circuit",
+    "answer": "Sequential circuit",
     "explanation": "Sequential circuits have memory and depend on both past and present inputs.",
     "topic": "Digital Logic",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q26",
@@ -361,7 +461,11 @@
     "answer": "Analog data carry discrete quantities",
     "explanation": "Analog data is continuous in nature, while discrete quantities are a property of digital data.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q27",
@@ -375,7 +479,11 @@
     "answer": "Logic micro operation",
     "explanation": "The XOR (⊕) operation is a logical operation, not arithmetic or shift.",
     "topic": "Computer Architecture",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q28",
@@ -389,7 +497,11 @@
     "answer": "Heap memory allocation",
     "explanation": "Heap memory allows dynamic allocation and deallocation at runtime using functions like malloc and new.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q29",
@@ -403,7 +515,11 @@
     "answer": "Insert into table Customer values (100, 'John')",
     "explanation": "SQL syntax does not include 'into table'. Correct syntax is INSERT INTO Customer VALUES (...).",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q30",
@@ -417,7 +533,11 @@
     "answer": "time sharing systems",
     "explanation": "FCFS leads to long waiting times in time-sharing systems, making it unsuitable for interactive environments.",
     "topic": "Operating Systems",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q31",
@@ -431,7 +551,11 @@
     "answer": "Predicate logic is richer and more expressive than propositional logic",
     "explanation": "Predicate logic is more expressive than propositional logic as it includes quantifiers and relations.",
     "topic": "Artificial Intelligence",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q32",
@@ -442,10 +566,14 @@
       "MAN",
       "WAN"
     ],
-    "answer": "B) Internet",
+    "answer": "Internet",
     "explanation": "The Internet is a large and complex network of interconnected networks using various technologies.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q33",
@@ -459,7 +587,11 @@
     "answer": "Static methods can access any data member directly",
     "explanation": "Static methods cannot directly access non-static (instance) variables.",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q34",
@@ -473,7 +605,11 @@
     "answer": "There is partial dependency between X→Y and X→Z",
     "explanation": "Partial dependency occurs when part of a composite key determines an attribute. Here X fully determines Y and Z, so no partial dependency exists.",
     "topic": "Database",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q35",
@@ -484,10 +620,14 @@
       "Caesar cipher",
       "Substitution cipher"
     ],
-    "answer": "A) Transposition cipher",
+    "answer": "Transposition cipher",
     "explanation": "The letters are rearranged without changing their values, which is characteristic of transposition ciphers.",
     "topic": "Computer Ethics",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q36",
@@ -501,7 +641,11 @@
     "answer": "It is a pure object-oriented language",
     "explanation": "C++ is a multi-paradigm language, not purely object-oriented.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q37",
@@ -515,7 +659,11 @@
     "answer": "Swing is heavier than AWT",
     "explanation": "AWT is heavyweight, while Swing is lightweight.",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q38",
@@ -526,10 +674,14 @@
       "Controller and View",
       "Controller"
     ],
-    "answer": "A) Model",
+    "answer": "Model",
     "explanation": "The model manages data and business logic in MVC architecture.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q39",
@@ -543,7 +695,11 @@
     "answer": "Cardinality constraint",
     "explanation": "Domain constraints define the allowable values and data type of an attribute.",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q40",
@@ -554,10 +710,14 @@
       "Access level",
       "Number of methods"
     ],
-    "answer": "A) Multiplicity",
+    "answer": "Multiplicity",
     "explanation": "Multiplicity defines how many instances of one class relate to another.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q41",
@@ -571,7 +731,11 @@
     "answer": "May or may not respond in real time",
     "explanation": "Intelligent systems are expected to respond appropriately and often in real time.",
     "topic": "Artificial Intelligence",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q42",
@@ -582,10 +746,14 @@
       "Shortest Job First",
       "Priority Scheduling"
     ],
-    "answer": "D) Priority Scheduling",
+    "answer": "Priority Scheduling",
     "explanation": "Low-priority processes may never execute if higher-priority processes keep arriving.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q43",
@@ -596,10 +764,14 @@
       "Asymmetric encryption",
       "Dual password encryption"
     ],
-    "answer": "B) Symmetric encryption",
+    "answer": "Symmetric encryption",
     "explanation": "Same key for encryption and decryption defines symmetric encryption.",
     "topic": "Computer Ethics",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q44",
@@ -613,7 +785,11 @@
     "answer": "D) 51",
     "explanation": "Evaluating the postfix expression step-by-step yields the expected exam answer of 51.",
     "topic": "Data Structures",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q45",
@@ -627,7 +803,11 @@
     "answer": "Increases development time",
     "explanation": "Inheritance reduces development time and code duplication.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q46",
@@ -641,7 +821,11 @@
     "answer": "Feasibility → elicitation → specification → validation",
     "explanation": "The correct sequence is feasibility → elicitation → specification → validation.",
     "topic": "Software Engineering",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q47",
@@ -655,7 +839,11 @@
     "answer": "Accumulator",
     "explanation": "Accumulator is used for intermediate arithmetic and logic results.",
     "topic": "Computer Architecture",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q48",
@@ -669,7 +857,11 @@
     "answer": "Link-state has high cost building routing table",
     "explanation": "Link-state protocols require more computation and memory to build routing tables.",
     "topic": "Networking",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q49",
@@ -680,10 +872,14 @@
       "Message",
       "Message owner"
     ],
-    "answer": "D) Message owner",
+    "answer": "Message owner",
     "explanation": "Core elements include sender, receiver, message, medium, and protocol.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q50",
@@ -694,10 +890,14 @@
       "Ternary association",
       "Recursive association"
     ],
-    "answer": "D) Recursive association",
+    "answer": "Recursive association",
     "explanation": "A recursive association occurs when an entity relates to itself.",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q51",
@@ -711,7 +911,11 @@
     "answer": "Confidentiality",
     "explanation": "Confidentiality ensures that only authorized users can access information.",
     "topic": "Computer Ethics",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q52",
@@ -722,10 +926,14 @@
       "1",
       "4"
     ],
-    "answer": "B) 3",
+    "answer": "3",
     "explanation": "R1 and R2 are operands, and R0 is destination → total 3 addresses.",
     "topic": "Computer Architecture",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q53",
@@ -739,7 +947,11 @@
     "answer": "While loop is best for event-controlled loops",
     "explanation": "While loops are ideal when the number of iterations is not known in advance.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q54",
@@ -750,10 +962,14 @@
       "Three address",
       "Zero address"
     ],
-    "answer": "B) One address",
+    "answer": "One address",
     "explanation": "Only one explicit register (R1) is involved in the operation.",
     "topic": "Computer Architecture",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q55",
@@ -764,10 +980,14 @@
       "Device queues store processes waiting for I/O",
       "None"
     ],
-    "answer": "D) None",
+    "answer": "None",
     "explanation": "All given statements about scheduling queues are correct.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q56",
@@ -781,7 +1001,11 @@
     "answer": "Propositional logic includes objects and relations",
     "explanation": "Propositional logic only represents facts, not objects or relationships.",
     "topic": "Artificial Intelligence",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q57",
@@ -792,10 +1016,14 @@
       "Y = ABC",
       "Y = AB'C"
     ],
-    "answer": "B) (ABC)'",
+    "answer": "Y = (ABC)'",
     "explanation": "NAND is the negation of AND → (ABC)'.",
     "topic": "Digital Logic",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q58",
@@ -806,10 +1034,14 @@
       "O(f(n)) + O(g(n)) = O(f(n)+g(n))",
       "None"
     ],
-    "answer": "D) None",
+    "answer": "None",
     "explanation": "All listed are valid properties of asymptotic analysis.",
     "topic": "Algorithms",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q59",
@@ -823,7 +1055,11 @@
     "answer": "Provides unreliable communication",
     "explanation": "UDP is connectionless and does not guarantee delivery.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q60",
@@ -834,10 +1070,14 @@
       "TFTP",
       "SSH"
     ],
-    "answer": "D) SSH",
+    "answer": "SSH",
     "explanation": "SSH provides encrypted remote login access.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q61",
@@ -851,7 +1091,11 @@
     "answer": "Try/catch is optional",
     "explanation": "RuntimeException is unchecked and does not require mandatory handling.",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q62",
@@ -865,7 +1109,11 @@
     "answer": "Highly affected by noise",
     "explanation": "Digital systems are less affected by noise compared to analog systems.",
     "topic": "Digital Logic",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q63",
@@ -879,7 +1127,11 @@
     "answer": "multiprogramming OS",
     "explanation": "CPU scheduling enables efficient execution of multiple processes.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q64",
@@ -893,7 +1145,11 @@
     "answer": "Developer",
     "explanation": "The DBA manages permissions and security.",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q65",
@@ -904,10 +1160,14 @@
       "O(log n)",
       "O(1)"
     ],
-    "answer": "C) O(log n)",
+    "answer": "O(log n)",
     "explanation": "Binary search halves the search space each step.",
     "topic": "Algorithms",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q66",
@@ -921,7 +1181,11 @@
     "answer": "Cache",
     "explanation": "Cache is closest to CPU and fastest.",
     "topic": "Computer Architecture",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q67",
@@ -935,7 +1199,11 @@
     "answer": "B) 2,3,6",
     "explanation": "Let’s evaluate step-by-step:\n\n- When i = 1: Inner loop `j < 1` does not execute.\n- When i = 2: `j = 1` → output = 2 × 1 = 2.\n- When i = 3: `j = 1` → 3 × 1 = 3, `j = 2` → 3 × 2 = 6.\n\nFinal Output: 2 3 6",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q68",
@@ -946,10 +1214,14 @@
       "MISD",
       "SISD"
     ],
-    "answer": "D) SISD",
+    "answer": "SISD",
     "explanation": "Single instruction and single data stream defines Von Neumann architecture.",
     "topic": "Computer Architecture",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q69",
@@ -963,7 +1235,11 @@
     "answer": "Services view is designer view",
     "explanation": "Services view is user-oriented, not designer-oriented.",
     "topic": "Operating Systems",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q70",
@@ -977,7 +1253,11 @@
     "answer": "Subclass inherits all members",
     "explanation": "Private members are not inherited by subclasses.",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q71",
@@ -991,7 +1271,11 @@
     "answer": "Allocate dynamic memory",
     "explanation": "The new operator allocates memory dynamically.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q72",
@@ -1005,7 +1289,11 @@
     "answer": "Added after design",
     "explanation": "Constraints are defined during design, not after.",
     "topic": "Database",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q73",
@@ -1016,10 +1304,14 @@
       "Physical",
       "Logical"
     ],
-    "answer": "C) Physical",
+    "answer": "Physical",
     "explanation": "Physical schema describes how data is stored on disk.",
     "topic": "Database",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q74",
@@ -1030,10 +1322,14 @@
       "Blocked",
       "Suspended"
     ],
-    "answer": "A) Ready",
+    "answer": "Ready",
     "explanation": "After time slice, process returns to ready queue.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q75",
@@ -1047,7 +1343,11 @@
     "answer": "int arr[5] = {21,19,7};",
     "explanation": "Correct array initialization uses {} and valid size matching values.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q76",
@@ -1061,7 +1361,11 @@
     "answer": "Size can be decided at runtime",
     "explanation": "Standard C++ arrays require compile-time size. Dynamic sizing uses vectors or dynamic allocation.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q77",
@@ -1075,7 +1379,11 @@
     "answer": "To prevent instantiation from outside",
     "explanation": "Private constructors restrict object creation from outside the class.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q78",
@@ -1089,7 +1397,11 @@
     "answer": "B) R3 ← R1 + (1's complement of R2 + 1)",
     "explanation": "Subtraction is implemented using 2's complement in digital systems.",
     "topic": "Computer Architecture",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q79",
@@ -1100,10 +1412,14 @@
       "Stack",
       "Array"
     ],
-    "answer": "C) Stack",
+    "answer": "Stack",
     "explanation": "DFS uses a stack (either explicitly or via recursion).",
     "topic": "Algorithms",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q80",
@@ -1117,7 +1433,11 @@
     "answer": "A) 2 6 + 7 1 - *",
     "explanation": "Postorder = left → right → root.",
     "topic": "Data Structures",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q81",
@@ -1131,7 +1451,11 @@
     "answer": "Object diagram",
     "explanation": "Class diagrams represent long-term system structure and behavior.",
     "topic": "Software Engineering",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q82",
@@ -1145,7 +1469,11 @@
     "answer": "No programming language exists",
     "explanation": "Learning agents are used due to complexity and unpredictability, not lack of programming languages.",
     "topic": "Artificial Intelligence",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q83",
@@ -1156,10 +1484,14 @@
       "Spiral",
       "Evolutionary"
     ],
-    "answer": "A) Waterfall",
+    "answer": "Waterfall",
     "explanation": "Waterfall is linear and does not involve prototyping.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q84",
@@ -1173,7 +1505,11 @@
     "answer": "Karn’s",
     "explanation": "Banker’s algorithm ensures safe resource allocation.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q85",
@@ -1187,7 +1523,11 @@
     "answer": "D) newnode->next = START; START = newnode",
     "explanation": "New node points to head, then becomes new head.",
     "topic": "Data Structures",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q86",
@@ -1198,10 +1538,14 @@
       "/28",
       "/27"
     ],
-    "answer": "B) /29",
+    "answer": "/29",
     "explanation": "Higher subnet mask = more subnets, fewer hosts.",
     "topic": "Networking",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q87",
@@ -1215,7 +1559,11 @@
     "answer": "Increase CPU utilization",
     "explanation": "Keeps CPU busy by switching processes.",
     "topic": "Operating Systems",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q88",
@@ -1226,10 +1574,14 @@
       "username/password",
       "HTTP"
     ],
-    "answer": "B) HTTPS",
+    "answer": "HTTPS",
     "explanation": "HTTPS encrypts communication using SSL/TLS.",
     "topic": "Computer Ethics",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q89",
@@ -1243,7 +1595,11 @@
     "answer": "The inter connection has no impact on the design, since it only shows relationship",
     "explanation": "Interconnections (coupling) significantly impact software design, maintainability, and complexity. Claiming they have no impact is fundamentally incorrect.",
     "topic": "Software Engineering",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q90",
@@ -1254,10 +1610,14 @@
       "Optical fiber",
       "Twisted pair"
     ],
-    "answer": "C) Optical fiber",
+    "answer": "Optical fiber",
     "explanation": "Optical fiber provides highest bandwidth and speed.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q91",
@@ -1268,10 +1628,14 @@
       "Learning agent",
       "Utility-based"
     ],
-    "answer": "C) Learning agent",
+    "answer": "Learning agent",
     "explanation": "Learning agents improve over time using experience.",
     "topic": "Artificial Intelligence",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q92",
@@ -1285,7 +1649,11 @@
     "answer": "C) The memory address of x",
     "explanation": "x = 5 → normal integer\nptr = &x → stores address of x\nptr2 = &ptr → stores address of ptr\n\nNow, *ptr2 → gives value stored in ptr, which is the memory address of x.",
     "topic": "Programming",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q93",
@@ -1299,7 +1667,11 @@
     "answer": "Programming dependent",
     "explanation": "Algorithms are language-independent.",
     "topic": "Algorithms",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q94",
@@ -1313,7 +1685,11 @@
     "answer": "Printer queue",
     "explanation": "Printer uses queue, not stack.",
     "topic": "Data Structures",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q95",
@@ -1327,7 +1703,11 @@
     "answer": "A) A + B",
     "explanation": "Using Boolean algebra: A + A'B = A + B.",
     "topic": "Digital Logic",
-    "difficulty": "medium"
+    "difficulty": "medium",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q96",
@@ -1338,10 +1718,14 @@
       "Internetwork",
       "WAN"
     ],
-    "answer": "A) MAN",
+    "answer": "MAN",
     "explanation": "MAN covers a city-scale network.",
     "topic": "Networking",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q97",
@@ -1355,7 +1739,11 @@
     "answer": "Buying software",
     "explanation": "Buying software is not part of development process.",
     "topic": "Software Engineering",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q98",
@@ -1369,7 +1757,11 @@
     "answer": "B) 64 subnets, 62 hosts",
     "explanation": "/26 gives 62 usable hosts per subnet.",
     "topic": "Networking",
-    "difficulty": "hard"
+    "difficulty": "hard",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q99",
@@ -1383,7 +1775,11 @@
     "answer": "A) Prevent modification",
     "explanation": "const ensures parameter is read-only.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   },
   {
     "id": "exit-2017-q100",
@@ -1397,6 +1793,10 @@
     "answer": "A) Avoid copying",
     "explanation": "Passing by reference avoids copying and saves memory.",
     "topic": "Programming",
-    "difficulty": "easy"
+    "difficulty": "easy",
+    "source": "Exit Exam 2017",
+    "major": "Computer Science",
+    "sub_type": "past_exam",
+    "year": "2017"
   }
 ]
