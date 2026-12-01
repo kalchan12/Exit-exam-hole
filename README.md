@@ -1,85 +1,60 @@
-# CS Prep — Gamified Exit Exam Preparation Platform
+# ExitPrep (CS Exam Prep) — Gamified Exit Exam Preparation Platform
 
-A full-stack, gamified exam preparation platform for Computer Science students. Built with Next.js and Supabase, it features practice questions, exit exam simulations, study notes, learning bytes, document management, progress tracking, and an admin dashboard.
+An offline-first, gamified exam preparation platform for Computer Science and Software Engineering students. Built with Next.js 16, React 19, TypeScript, Tailwind CSS, and Supabase, it provides practice questions, timed exit exam simulations, study notes, learning bytes, PDF documents, progress analytics, and an RBAC-protected admin console.
 
 ## Features
 
-- **Practice Questions** — Browse by topic, filter by difficulty/source/major, shuffle mode, quiz interface with scoring
-- **Exit Exam Simulator** — Timed mock exams with question grid navigation, auto-submit, and review mode
-- **Study Notes** — Searchable, filterable notes with markdown rendering, YouTube video embeds, and GitHub auto-fetch
-- **Learning Bytes** — Hierarchical knowledge snippets (subject → sub-topic → byte) with markdown content and image support
-- **Documents** — PDF documents stored in Supabase Storage, filterable by topic and major
-- **Daily Challenge** — Randomized daily question to keep your streak alive
-- **Progress & Gamification** — XP, daily streaks, levels (Beginner → Grandmaster), topic-wise accuracy, weak topic detection
-- **Authentication** — Email/password auth via Supabase, guest mode, registration with avatar upload
-- **Profile Management** — Editable profile with avatar, bio, major, gender
-- **Admin Dashboard** — Manage users, questions (single/bulk/GitHub import), notes, bytes, and document uploads
-- **Dark/Light Mode** — Full theme support with system preference detection and no flash
+- **Practice & Mistake Trainer** — Untimed practice by topic, difficulty, or source with instant explanations and missed-question review
+- **Exit Exam Simulator** — Timed mock exams with persistent in-progress state, question navigator, auto-submit, and review mode
+- **Study Notes** — Searchable, course-organized markdown notes with YouTube lessons and GitHub raw content sync
+- **Learning Bytes** — Hierarchical knowledge snippets (`Subject -> Sub-topic -> Byte`) linked to practice questions
+- **Documents** — PDF resources stored in Supabase Storage with in-app viewing and download fallback
+- **Daily Challenge** — Deterministic 5-question daily challenge to maintain streaks
+- **Progress & Gamification** — XP, daily streaks, levels (`Beginner` -> `Grandmaster`), topic mastery, and weak-topic detection
+- **Authentication & Guest Mode** — Email/password auth via Supabase plus zero-friction offline guest mode
+- **Profile Management** — Editable profile with avatar, bio, major, and gender
+- **Admin Console** — Role-protected management for users, questions, notes, bytes, documents, and bulk archive import
+- **Dark/Light Mode** — Semantic design tokens with system preference detection and zero-flash hydration
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | **Framework** | Next.js 16 (App Router) |
-| **Language** | TypeScript |
+| **Language** | TypeScript (strict) |
 | **UI** | React 19, Tailwind CSS, Lucide Icons |
-| **Database** | Supabase (PostgreSQL) |
-| **Auth** | Supabase Auth (email/password, session management) |
-| **Storage** | Supabase Storage (avatars, PDFs, images) |
-| **Content** | Markdown (react-markdown + remark-gfm), PDF (react-pdf) |
-| **State** | React Hooks + localStorage (offline-first) |
+| **Database & Auth** | Supabase (PostgreSQL, Auth, Storage) |
+| **Content** | Markdown (`react-markdown` + `remark-gfm`), PDF (`react-pdf`) |
+| **Offline Persistence** | `localStorage`, `sessionStorage`, and static JSON fallbacks in `public/data/` |
 
-## Project Structure
+## Documentation & AI Governance
 
-```
-src/
-├── app/                    # Next.js App Router pages
-│   ├── auth/               # Login, registration
-│   ├── dashboard/          # Main dashboard
-│   ├── questions/          # Practice questions
-│   ├── exam/               # Exit exam simulator
-│   ├── notes/              # Study notes
-│   ├── bytes/              # Learning bytes
-│   ├── documents/          # PDF documents
-│   ├── progress/           # Progress analytics
-│   ├── stats/              # Statistics
-│   ├── profile/            # User profile
-│   └── admin/              # Admin panel (users, questions, notes, bytes, documents)
-├── components/             # Reusable UI (AuthProvider, Sidebar, ThemeProvider, etc.)
-└── lib/                    # Core logic
-    ├── dataLoader.ts       # Data fetching abstraction
-    ├── progressManager.ts  # localStorage CRUD + Supabase sync
-    ├── gamification.ts     # XP, streaks, levels, mastery
-    ├── supabaseClient.ts   # Supabase client
-    ├── supabaseLoader.ts   # Supabase CRUD
-    ├── supabaseProgress.ts # Remote progress sync
-    ├── githubFetcher.ts    # GitHub raw content fetching
-    └── parsers.ts          # Question parsing (JSON/markdown)
-```
-
-## Data Persistence
-
-Progress is stored locally (localStorage) for offline/guest use and synced to Supabase for logged-in users. On login, local progress is merged with remote progress. Questions, notes, and bytes are fetched from Supabase with in-memory caching and static fallback files.
+- [AGENTS.md](AGENTS.md) — Engineering conventions, runtime commands, commit rules, and architectural invariants
+- [PROJECT.md](PROJECT.md) — Product scope, personas, and route map
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Provider hierarchy, offline-first caching, sync lifecycle, and data model
+- [SECURITY.md](SECURITY.md) — Trust boundaries, RBAC/RLS policy, sanitization, and upload rules
+- [STATE.md](STATE.md) — Current implementation status and verification tracker
 
 ## Getting Started
 
 ```bash
-# Install dependencies
-npm install
+# Install dependencies (Bun or npm)
+bun install
 
-# Set up environment variables (see .env.local.example)
+# Configure environment variables
+cp .env.example .env.local
+
 # Start development server
-npm run dev
-
-# Build for production
-npm run build
+bun run dev
 ```
 
 ## Scripts
 
 | Script | Description |
 |---|---|
-| `npm run dev` | Start development server |
-| `npm run build` | Production build (static export) |
-| `npm start` | Start production server |
-| `npm run lint` | Run ESLint |
+| `bun run dev` | Start development server |
+| `bun run build` | Production build |
+| `bun run start` | Start production server |
+| `bun run typecheck` | Run TypeScript compiler check (`tsc --noEmit`) |
+| `bun run lint` | Run ESLint (`eslint .`) |
+| `bun run test` | Run automated unit/integration tests |
