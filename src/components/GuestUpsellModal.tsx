@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from './AuthProvider';
 import { usePathname } from 'next/navigation';
+import { X } from 'lucide-react';
 
 export default function GuestUpsellModal() {
   const { isGuest } = useAuth();
@@ -11,15 +12,12 @@ export default function GuestUpsellModal() {
   const pathname = usePathname();
 
   useEffect(() => {
-    // Only show to guests, and not on auth pages
     if (isGuest && !pathname?.startsWith('/auth')) {
-      // Delay showing it so it's not too aggressive
       const timer = setTimeout(() => {
-        // Also check if they've dismissed it in this session
         if (!sessionStorage.getItem('guestUpsellDismissed')) {
           setShow(true);
         }
-      }, 5000); // show after 5 seconds on dashboard
+      }, 5000);
       return () => clearTimeout(timer);
     } else {
       setShow(false);
@@ -34,28 +32,26 @@ export default function GuestUpsellModal() {
   };
 
   return (
-    <div className="fixed bottom-24 lg:bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-5">
-      <div className="bg-white border border-blue-200 dark:bg-slate-900 dark:border-blue-500/30 rounded-2xl shadow-[0_0_30px_rgba(37,99,235,0.2)] p-6 max-w-sm relative overflow-hidden">
-        {/* Decorative background glow */}
-        <div className="absolute top-0 right-0 w-32 h-32 bg-blue-600/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
-        
+    <div className="fixed bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-5">
+      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-ambient-lg p-6 max-w-sm relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+
         <button
           onClick={dismiss}
-          className="absolute top-4 right-4 text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+          aria-label="Dismiss guest prompt"
+          className="absolute top-4 right-4 text-on-surface-variant hover:text-on-surface transition-colors p-1 rounded-lg hover:bg-surface-container-high"
         >
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-start gap-4 mb-6">
-          <div className="w-12 h-12 rounded-xl bg-blue-600/20 flex items-center justify-center flex-shrink-0 text-2xl shadow-inner">
+        <div className="flex items-start gap-4 mb-6 pr-6">
+          <div className="w-12 h-12 rounded-xl bg-primary-container/40 flex items-center justify-center flex-shrink-0 text-2xl">
             💾
           </div>
           <div>
-            <h4 className="text-gray-900 dark:text-white font-bold text-lg leading-tight">Save your progress?</h4>
-            <p className="text-gray-500 dark:text-slate-400 text-sm mt-1.5 leading-relaxed">
-              You're currently in <strong>Guest Mode</strong>. Create an account to track your level, XP, and streak across all devices.
+            <h4 className="text-on-surface font-bold text-lg leading-tight">Save your progress?</h4>
+            <p className="text-on-surface-variant text-sm mt-1.5 leading-relaxed">
+              You&apos;re in <strong>Guest Mode</strong>. Create a free account to sync XP, streaks, and exam analytics across devices.
             </p>
           </div>
         </div>
@@ -63,13 +59,13 @@ export default function GuestUpsellModal() {
         <div className="flex flex-col gap-3">
           <Link
             href="/auth/register"
-            className="w-full text-center bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold py-3.5 rounded-xl transition-all shadow-lg hover:shadow-blue-600/20 active:scale-[0.98]"
+            className="btn-primary w-full text-center text-sm py-3"
           >
             Create Free Account
           </Link>
           <Link
             href="/auth/login"
-            className="w-full text-center text-blue-400 hover:text-blue-300 text-xs font-semibold py-2 transition-colors"
+            className="w-full text-center text-primary hover:underline text-xs font-semibold py-1.5 transition-colors"
           >
             I already have an account
           </Link>

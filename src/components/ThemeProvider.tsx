@@ -38,10 +38,6 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     saveTheme(next);
   };
 
-  if (!mounted) {
-    return <div>{children}</div>;
-  }
-
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
       {children}

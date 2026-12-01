@@ -42,12 +42,20 @@ export default class ErrorBoundary extends Component<Props, State> {
           <p className="text-body-base text-on-surface-variant mb-6 max-w-md">
             An unexpected error occurred. Try refreshing the page.
           </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="btn-primary"
-          >
-            Refresh Page
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => this.setState({ hasError: false, error: null })}
+              className="btn-secondary"
+            >
+              Try Again
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              className="btn-primary"
+            >
+              Refresh Page
+            </button>
+          </div>
         </div>
       );
     }

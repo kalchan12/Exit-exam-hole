@@ -6,9 +6,10 @@ import { usePathname } from 'next/navigation';
 import { useTheme } from './ThemeProvider';
 import { useAuth } from './AuthProvider';
 import { isAdmin } from '@/lib/rbac';
-import { getNotes, getBytes } from '@/lib/dataLoader';
+import { getNotes, getBytes, isBackendOffline } from '@/lib/dataLoader';
 import { getUnreadCount } from '@/lib/notifications';
-import { getProgress } from '@/lib/progressManager';
+import { getProgress, PROGRESS_UPDATED_EVENT } from '@/lib/progressManager';
+import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import { X } from 'lucide-react';
 
 const navGroups = [
@@ -192,28 +193,48 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
   const [streak, setStreak] = useState(0);
 
   useEffect(() => {
-    getNotes().then(notes => setUnreadNotes(getUnreadCount('notes', notes)));
-    getBytes().then(bytes => setUnreadBytes(getUnreadCount('bytes', bytes)));
-    const p = getProgress();
-    setXp(p.xp);
-    setStreak(p.streak);
-  }, []);
+    const syncLocalStats = () => {
+      const p = getProgress();
+      setXp(p.xp);
+      setStreak(p.streak);
+      getNotes().then(notes => setUnreadNotes(getUnreadCount('notes', notes)));
+      getBytes().then(bytes => setUnreadBytes(getUnreadCount('bytes', bytes)));
+    };
+
+    syncLocalStats();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncLocalStats);
+    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, syncLocalStats);
+  }, [pathname]);
 
   useEffect(() => {
+    if (!isSupabaseConfigured()) {
+      setOnlineCount(0);
+      return;
+    }
+
     let cancelled = false;
     const poll = async () => {
       try {
-        const { supabase } = await import('@/lib/supabaseClient');
-        const { data } = await supabase
-          .from('user_progress')
-          .select('user_id', { count: 'exact', head: true })
-          .gte('updated_at', new Date(Date.now() - 300000).toISOString());
-        if (!cancelled && data) setOnlineCount(Math.min(data.length || 1, 42));
-      } catch { if (!cancelled) setOnlineCount(0); }
+        const { count, error } = await withSupabaseTimeout(
+          supabase
+            .from('user_progress')
+            .select('user_id', { count: 'exact', head: true })
+            .gte('updated_at', new Date(Date.now() - 300000).toISOString()),
+          4000,
+        );
+        if (!cancelled && !error && typeof count === 'number') {
+          setOnlineCount(count);
+        }
+      } catch {
+        if (!cancelled) setOnlineCount(0);
+      }
     };
     poll();
     const interval = setInterval(poll, 60000);
-    return () => { cancelled = true; clearInterval(interval); };
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   const toggleGroup = (group: string) => {
@@ -267,7 +288,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
       <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto scrollbar-hide">
         {navGroups.map((group, index) => {
           const visibleItems = group.items.filter(item => {
-            if (!user && (item.label === 'Progress' || item.label === 'Upload' || item.label === 'Profile')) return false;
+            if (!user && item.label === 'Profile') return false;
             const isUserAdmin = isAdmin(profile ?? user);
             if (group.group === 'Admin' && !isUserAdmin) return false;
             return true;
@@ -354,9 +375,11 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
                 <span className="font-bold text-on-surface tabular-nums">{streak}</span>
               </div>
               <div className="w-px h-4 bg-outline-variant" />
-              <div className="flex items-center gap-1.5 ml-auto">
-                <div className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse" />
-                <span className="text-[10px] font-medium text-on-surface-variant tabular-nums">{onlineCount}</span>
+              <div className="flex items-center gap-1.5 ml-auto" title={isBackendOffline() ? 'Offline mode' : 'Active learners'}>
+                <div className={`w-1.5 h-1.5 rounded-full ${isBackendOffline() ? 'bg-tertiary' : 'bg-secondary animate-pulse'}`} />
+                <span className="text-[10px] font-medium text-on-surface-variant tabular-nums">
+                  {isBackendOffline() ? 'Offline' : onlineCount}
+                </span>
               </div>
             </div>
           </div>
@@ -432,16 +455,14 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
         </button>
       </header>
 
-      <aside className={`hidden lg:flex flex-col h-screen fixed left-0 top-0 bg-surface-container-lowest z-50 transition-all duration-300 ${isCollapsed ? 'w-20' : 'w-64'}`}>
-        {sidebarContent}
-      </aside>
-
       <div
         className={`lg:hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-[70] transition-opacity duration-300 ${isMobileOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setIsMobileOpen(false)}
       />
       <aside
-        className={`lg:hidden fixed left-0 top-0 bottom-0 w-[280px] bg-surface-container-lowest z-[80] transition-transform duration-300 transform ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed left-0 top-0 bottom-0 flex flex-col h-screen bg-surface-container-lowest z-[80] lg:z-50 transition-all duration-300 ${
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        } w-[280px] ${isCollapsed ? 'lg:w-20' : 'lg:w-64'}`}
       >
         {sidebarContent}
       </aside>
