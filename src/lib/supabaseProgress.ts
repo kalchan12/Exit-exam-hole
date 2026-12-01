@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient';
+import { supabase, isSupabaseConfigured, withSupabaseTimeout } from './supabaseClient';
 import type { ProgressState } from './progressManager';
 
 interface RemoteProgressRow {
@@ -9,95 +9,143 @@ interface RemoteProgressRow {
   answered: Record<string, boolean>;
   correct: Record<string, boolean>;
   accuracy: Record<string, number>;
+  completed_notes?: Record<string, boolean>;
+  completed_bytes?: Record<string, boolean>;
   last_active_date: string;
   last_topic: string;
   updated_at: string;
 }
 
-export async function getRemoteProgress(userId: string): Promise<ProgressState | null> {
-  const { data, error } = await supabase
-    .from('user_progress')
-    .select('*')
-    .eq('user_id', userId)
-    .single();
+export type RemoteProgressResult =
+  | { status: 'ok'; progress: ProgressState }
+  | { status: 'not_found' }
+  | { status: 'error'; message: string };
 
-  if (error || !data) return null;
+export async function getRemoteProgress(userId: string): Promise<RemoteProgressResult> {
+  if (!isSupabaseConfigured()) {
+    return { status: 'error', message: 'Supabase is not configured' };
+  }
 
-  const row = data as RemoteProgressRow;
-  return {
-    answeredQuestions: row.answered || {},
-    correctAnswers: row.correct || {},
-    xp: row.xp || 0,
-    streak: row.streak || 0,
-    accuracyByTopic: row.accuracy || {},
-    lastActiveDate: row.last_active_date || '',
-    lastTopic: row.last_topic || '',
-    completedNotes: {},
-    completedBytes: {},
-  };
+  try {
+    const { data, error } = await withSupabaseTimeout(
+      supabase.from('user_progress').select('*').eq('user_id', userId).single(),
+      4500,
+    );
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return { status: 'not_found' };
+      }
+      return { status: 'error', message: error.message };
+    }
+
+    if (!data) {
+      return { status: 'not_found' };
+    }
+
+    const row = data as RemoteProgressRow;
+    return {
+      status: 'ok',
+      progress: {
+        answeredQuestions: row.answered || {},
+        correctAnswers: row.correct || {},
+        xp: row.xp || 0,
+        streak: row.streak || 0,
+        accuracyByTopic: row.accuracy || {},
+        lastActiveDate: row.last_active_date || '',
+        lastTopic: row.last_topic || '',
+        completedNotes: row.completed_notes || {},
+        completedBytes: row.completed_bytes || {},
+      },
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      message: err instanceof Error ? err.message : 'Failed to fetch remote progress',
+    };
+  }
 }
 
 export async function saveRemoteProgress(
   userId: string,
-  progress: ProgressState
+  progress: ProgressState,
 ): Promise<boolean> {
-  const { error } = await supabase
-    .from('user_progress')
-    .upsert(
-      {
-        user_id: userId,
-        xp: progress.xp,
-        streak: progress.streak,
-        answered: progress.answeredQuestions,
-        correct: progress.correctAnswers,
-        accuracy: progress.accuracyByTopic,
-        last_active_date: progress.lastActiveDate,
-        last_topic: progress.lastTopic,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' }
+  if (!isSupabaseConfigured()) return false;
+
+  const basePayload = {
+    user_id: userId,
+    xp: progress.xp,
+    streak: progress.streak,
+    answered: progress.answeredQuestions,
+    correct: progress.correctAnswers,
+    accuracy: progress.accuracyByTopic,
+    last_active_date: progress.lastActiveDate,
+    last_topic: progress.lastTopic,
+    updated_at: new Date().toISOString(),
+  };
+
+  try {
+    const { error } = await withSupabaseTimeout(
+      supabase.from('user_progress').upsert(
+        {
+          ...basePayload,
+          completed_notes: progress.completedNotes || {},
+          completed_bytes: progress.completedBytes || {},
+        },
+        { onConflict: 'user_id' },
+      ),
+      5000,
     );
 
-  if (error) {
-    console.error('Failed to save remote progress:', error.message);
+    if (error) {
+      // Fallback if remote schema hasn't added completed_notes / completed_bytes yet
+      const { error: retryError } = await withSupabaseTimeout(
+        supabase.from('user_progress').upsert(basePayload, { onConflict: 'user_id' }),
+        5000,
+      );
+      if (retryError) {
+        console.error('Failed to save remote progress:', retryError.message);
+        return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    console.warn('Save remote progress timed out/failed:', err);
     return false;
   }
-  return true;
 }
 
 export async function deleteRemoteProgress(userId: string): Promise<boolean> {
-  const { error } = await supabase
-    .from('user_progress')
-    .delete()
-    .eq('user_id', userId);
-
-  if (error) {
-    console.error('Failed to delete remote progress:', error.message);
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const { error } = await withSupabaseTimeout(
+      supabase.from('user_progress').delete().eq('user_id', userId),
+      5000,
+    );
+    if (error) {
+      console.error('Failed to delete remote progress:', error.message);
+      return false;
+    }
+    return true;
+  } catch {
     return false;
   }
-  return true;
 }
 
 /**
  * Smart merge: combine local and remote progress, keeping the best of both.
  */
-export function mergeProgress(
-  local: ProgressState,
-  remote: ProgressState
-): ProgressState {
-  // Union of answered questions
+export function mergeProgress(local: ProgressState, remote: ProgressState): ProgressState {
   const answeredQuestions: Record<string, boolean> = {
     ...remote.answeredQuestions,
     ...local.answeredQuestions,
   };
 
-  // Union of correct answers (local takes precedence for conflicts)
   const correctAnswers: Record<string, boolean> = {
     ...remote.correctAnswers,
     ...local.correctAnswers,
   };
 
-  // Merge accuracy by topic: average where both exist, otherwise take whichever has it
   const allTopics = new Set([
     ...Object.keys(local.accuracyByTopic),
     ...Object.keys(remote.accuracyByTopic),
@@ -124,7 +172,13 @@ export function mergeProgress(
         ? local.lastActiveDate
         : remote.lastActiveDate,
     lastTopic: local.lastTopic || remote.lastTopic,
-    completedNotes: local.completedNotes || {},
-    completedBytes: local.completedBytes || {},
+    completedNotes: {
+      ...(remote.completedNotes || {}),
+      ...(local.completedNotes || {}),
+    },
+    completedBytes: {
+      ...(remote.completedBytes || {}),
+      ...(local.completedBytes || {}),
+    },
   };
 }

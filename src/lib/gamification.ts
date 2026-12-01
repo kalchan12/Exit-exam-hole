@@ -1,5 +1,5 @@
 import { getProgress, saveProgress, ProgressState } from './progressManager';
-import { ACCURACY_WEIGHT, LEVELS } from './constants/game';
+import { ACCURACY_WEIGHT, DAILY_CHALLENGE_COUNT, LEVELS } from './constants/game';
 
 /** Get the total XP from the progress state. */
 export function calculateXP(state: ProgressState): number {
@@ -16,15 +16,15 @@ export function calculateTopicMastery(
   topic: string,
   answeredQuestions: Record<string, boolean>,
   correctAnswers: Record<string, boolean>,
-  allQuestionTopics: Record<string, string>
+  allQuestionTopics: Record<string, string>,
 ): number {
   const topicQuestionIds = Object.keys(answeredQuestions).filter(
-    (id) => allQuestionTopics[id] === topic
+    id => allQuestionTopics[id] === topic,
   );
 
   if (topicQuestionIds.length === 0) return 0;
 
-  const correct = topicQuestionIds.filter((id) => correctAnswers[id]).length;
+  const correct = topicQuestionIds.filter(id => correctAnswers[id]).length;
   return Math.round((correct / topicQuestionIds.length) * 100);
 }
 
@@ -40,7 +40,7 @@ export function calculateOverallAccuracy(state: ProgressState): number {
 /** Get topics with accuracy below a threshold, sorted weakest first. */
 export function getWeakTopics(
   accuracyByTopic: Record<string, number>,
-  threshold: number = 50
+  threshold: number = 50,
 ): string[] {
   return Object.entries(accuracyByTopic)
     .filter(([, accuracy]) => accuracy < threshold)
@@ -48,23 +48,19 @@ export function getWeakTopics(
     .sort((a, b) => (accuracyByTopic[a] || 0) - (accuracyByTopic[b] || 0));
 }
 
-/** Update accuracy for a topic using exponential moving average. */
+/** Update accuracy for a topic using exponential moving average (per-topic baseline). */
 export function updateTopicAccuracy(
   topic: string,
-  isCorrect: boolean
+  isCorrect: boolean,
 ): Record<string, number> {
   const state = getProgress();
+  const existing = state.accuracyByTopic[topic];
 
-  // Count topic-specific stats from all answers
-  // For simplicity, we track running accuracy
-  const currentAccuracy = state.accuracyByTopic[topic] || 0;
-  const topicAnswered = Object.keys(state.answeredQuestions).length;
-
-  if (topicAnswered === 0) {
+  if (existing === undefined) {
     state.accuracyByTopic[topic] = isCorrect ? 100 : 0;
   } else {
     state.accuracyByTopic[topic] = Math.round(
-      currentAccuracy * (1 - ACCURACY_WEIGHT) + (isCorrect ? 100 : 0) * ACCURACY_WEIGHT
+      existing * (1 - ACCURACY_WEIGHT) + (isCorrect ? 100 : 0) * ACCURACY_WEIGHT,
     );
   }
 
@@ -72,28 +68,35 @@ export function updateTopicAccuracy(
   return state.accuracyByTopic;
 }
 
-/** Generate deterministic question indices for the daily challenge. */
-export function getDailyChallenge(totalQuestions: number): number[] {
-  // Generate consistent daily indices based on date
-  const today = new Date().toISOString().split('T')[0];
-  let seed = 0;
+/** Generate deterministic unique question indices for the daily challenge. */
+export function getDailyChallenge(totalQuestions: number, dateStr?: string): number[] {
+  if (totalQuestions <= 0) return [];
+
+  const today = dateStr || new Date().toISOString().split('T')[0];
+  let seed = 2166136261; // FNV-1a 32-bit offset basis
   for (let i = 0; i < today.length; i++) {
-    seed += today.charCodeAt(i);
+    seed ^= today.charCodeAt(i);
+    seed = Math.imul(seed, 16777619) >>> 0;
   }
 
-  const indices: number[] = [];
-  const count = Math.min(5, totalQuestions);
+  const targetCount = Math.min(DAILY_CHALLENGE_COUNT, totalQuestions);
+  const picked = new Set<number>();
 
-  for (let i = 0; i < count; i++) {
-    seed = (seed * 9301 + 49297) % 233280;
-    indices.push(seed % totalQuestions);
+  while (picked.size < targetCount) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    picked.add(seed % totalQuestions);
   }
 
-  return Array.from(new Set(indices)); // Remove duplicates
+  return Array.from(picked);
 }
 
 /** Get level info (level, title, progress to next level) based on XP. */
-export function getLevel(xp: number): { level: number; title: string; nextLevelXP: number; progress: number } {
+export function getLevel(xp: number): {
+  level: number;
+  title: string;
+  nextLevelXP: number;
+  progress: number;
+} {
   let currentLevel = 0;
   for (let i = LEVELS.length - 1; i >= 0; i--) {
     if (xp >= LEVELS[i].min) {
@@ -105,9 +108,10 @@ export function getLevel(xp: number): { level: number; title: string; nextLevelX
   const nextLevel = LEVELS[currentLevel + 1];
   const currentMin = LEVELS[currentLevel].min;
   const nextMin = nextLevel ? nextLevel.min : currentMin;
-  const progress = nextMin > currentMin
-    ? Math.round(((xp - currentMin) / (nextMin - currentMin)) * 100)
-    : 100;
+  const progress =
+    nextMin > currentMin
+      ? Math.round(((xp - currentMin) / (nextMin - currentMin)) * 100)
+      : 100;
 
   return {
     level: currentLevel + 1,

@@ -1,3 +1,19 @@
+import {
+  getRemoteProgress,
+  saveRemoteProgress,
+  deleteRemoteProgress,
+  mergeProgress,
+} from './supabaseProgress';
+import {
+  XP_CORRECT_ANSWER,
+  XP_NOTE_COMPLETED,
+  XP_BYTE_COMPLETED,
+  XP_EXAM_COMPLETED,
+  XP_PERFECT_SCORE_BONUS,
+  SYNC_DEBOUNCE_MS,
+} from './constants/game';
+import { isSupabaseConfigured } from './supabaseClient';
+
 /** User progress state persisted to localStorage. */
 export interface ProgressState {
   answeredQuestions: Record<string, boolean>;
@@ -12,56 +28,88 @@ export interface ProgressState {
 }
 
 const STORAGE_KEY = 'cs_exam_prep_progress';
+export const PROGRESS_UPDATED_EVENT = 'cs-prep-progress-updated';
 
-const defaultState: ProgressState = {
-  answeredQuestions: {},
-  correctAnswers: {},
-  xp: 0,
-  streak: 0,
-  accuracyByTopic: {},
-  lastActiveDate: '',
-  lastTopic: '',
-  completedNotes: {},
-  completedBytes: {},
-};
+function createDefaultState(): ProgressState {
+  return {
+    answeredQuestions: {},
+    correctAnswers: {},
+    xp: 0,
+    streak: 0,
+    accuracyByTopic: {},
+    lastActiveDate: '',
+    lastTopic: '',
+    completedNotes: {},
+    completedBytes: {},
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 function isValidProgress(data: unknown): data is ProgressState {
-  if (!data || typeof data !== 'object') return false;
-  const d = data as Record<string, unknown>;
+  if (!isPlainObject(data)) return false;
   return (
-    typeof d.answeredQuestions === 'object' &&
-    typeof d.correctAnswers === 'object' &&
-    typeof d.xp === 'number' &&
-    typeof d.streak === 'number' &&
-    typeof d.accuracyByTopic === 'object' &&
-    typeof d.completedNotes === 'object'
+    isPlainObject(data.answeredQuestions) &&
+    isPlainObject(data.correctAnswers) &&
+    typeof data.xp === 'number' &&
+    Number.isFinite(data.xp) &&
+    typeof data.streak === 'number' &&
+    Number.isFinite(data.streak) &&
+    isPlainObject(data.accuracyByTopic) &&
+    isPlainObject(data.completedNotes) &&
+    (data.completedBytes === undefined || isPlainObject(data.completedBytes))
   );
 }
 
-/** Load progress state from localStorage. */
+function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function notifyProgressUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(PROGRESS_UPDATED_EVENT));
+  }
+}
+
+/** Load progress state from localStorage (returns a fresh deep copy). */
 export function getProgress(): ProgressState {
-  if (typeof window === 'undefined') return { ...defaultState };
+  if (typeof window === 'undefined') return createDefaultState();
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...defaultState };
+    if (!raw) return createDefaultState();
 
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!isValidProgress(parsed)) {
       console.warn('Corrupted progress data, resetting...');
       localStorage.removeItem(STORAGE_KEY);
-      return { ...defaultState };
+      return createDefaultState();
     }
 
-    if (!parsed.completedNotes) parsed.completedNotes = {};
-    if (!parsed.completedBytes) parsed.completedBytes = {};
-    return parsed;
+    return {
+      answeredQuestions: { ...parsed.answeredQuestions },
+      correctAnswers: { ...parsed.correctAnswers },
+      xp: parsed.xp,
+      streak: parsed.streak,
+      accuracyByTopic: { ...parsed.accuracyByTopic },
+      lastActiveDate: typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : '',
+      lastTopic: typeof parsed.lastTopic === 'string' ? parsed.lastTopic : '',
+      completedNotes: { ...parsed.completedNotes },
+      completedBytes: parsed.completedBytes ? { ...parsed.completedBytes } : {},
+    };
   } catch {
     console.warn('Failed to read progress, resetting...');
     try {
       localStorage.removeItem(STORAGE_KEY);
-    } catch { /* ignore */ }
-    return { ...defaultState };
+    } catch {
+      /* ignore */
+    }
+    return createDefaultState();
   }
 }
 
@@ -71,45 +119,56 @@ export function saveProgress(state: ProgressState): void {
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    notifyProgressUpdated();
   } catch (error) {
     console.error('Failed to save progress:', error);
   }
 }
 
-/** Record an answer and update XP/streak. */
+function updateStreak(state: ProgressState, topic: string, now = new Date()): void {
+  const today = getLocalDateKey(now);
+  if (state.lastActiveDate === today) {
+    if (state.streak < 1) state.streak = 1;
+    state.lastTopic = topic;
+    return;
+  }
+
+  const yesterdayDate = new Date(now);
+  yesterdayDate.setDate(now.getDate() - 1);
+  const yesterday = getLocalDateKey(yesterdayDate);
+
+  if (state.lastActiveDate === yesterday) {
+    state.streak = Math.max(1, state.streak + 1);
+  } else {
+    state.streak = 1;
+  }
+
+  state.lastActiveDate = today;
+  state.lastTopic = topic;
+}
+
+/** Record an answer and update XP/streak (prevents duplicate XP farming). */
 export function recordAnswer(
   questionId: string,
   isCorrect: boolean,
-  topic: string
+  topic: string,
 ): ProgressState {
   const state = getProgress();
+  const alreadyCorrect = Boolean(state.correctAnswers[questionId]);
 
   state.answeredQuestions[questionId] = true;
-  state.correctAnswers[questionId] = isCorrect;
-
   if (isCorrect) {
-    state.xp += XP_CORRECT_ANSWER;
+    state.correctAnswers[questionId] = true;
+    if (!alreadyCorrect) {
+      state.xp += XP_CORRECT_ANSWER;
+    }
+  } else if (!alreadyCorrect) {
+    state.correctAnswers[questionId] = false;
   }
 
   updateStreak(state, topic);
   saveProgress(state);
   return state;
-}
-
-function updateStreak(state: ProgressState, topic: string): void {
-  const today = new Date().toISOString().split('T')[0];
-  if (state.lastActiveDate === today) {
-    state.lastTopic = topic;
-    return;
-  }
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-  if (state.lastActiveDate === yesterday) {
-    state.streak += 1;
-  } else if (state.lastActiveDate !== today) {
-    state.streak = 0;
-  }
-  state.lastActiveDate = today;
-  state.lastTopic = topic;
 }
 
 /** Get total number of answered questions. */
@@ -158,13 +217,15 @@ export function getCompletedBytesCount(): number {
   return Object.keys(state.completedBytes || {}).length;
 }
 
-/** Record exam completion and award XP. */
+/** Record exam completion and award XP (guarded against empty exams). */
 export function recordExamCompleted(correct: number, total: number): void {
+  if (total <= 0) return;
   const state = getProgress();
   state.xp += XP_EXAM_COMPLETED;
   if (correct === total) {
     state.xp += XP_PERFECT_SCORE_BONUS;
   }
+  updateStreak(state, state.lastTopic || 'Exit Exam');
   saveProgress(state);
 }
 
@@ -173,7 +234,10 @@ export function resetProgress(): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(STORAGE_KEY);
-  } catch { /* ignore */ }
+    notifyProgressUpdated();
+  } catch {
+    /* ignore */
+  }
 }
 
 // Theme persistence
@@ -194,22 +258,18 @@ export function setTheme(theme: 'dark' | 'light'): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(THEME_KEY, theme);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 // ============================================================
 // Supabase Sync Layer
 // ============================================================
-import {
-  getRemoteProgress,
-  saveRemoteProgress,
-  deleteRemoteProgress,
-  mergeProgress,
-} from './supabaseProgress';
-import { XP_CORRECT_ANSWER, XP_NOTE_COMPLETED, XP_BYTE_COMPLETED, XP_EXAM_COMPLETED, XP_PERFECT_SCORE_BONUS } from './constants/game';
 
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let isSyncing = false;
+let pendingResyncUserId: string | null = null;
 
 type SyncCallback = (status: 'syncing' | 'synced' | 'error') => void;
 let syncStatusCallback: SyncCallback | null = null;
@@ -219,56 +279,80 @@ export function onSyncStatus(cb: SyncCallback | null) {
   syncStatusCallback = cb;
 }
 
-/**
- * Debounced save to Supabase (2 second delay).
- * Call this after every local progress update when user is logged in.
- */
-export function syncProgressToRemote(userId: string): void {
-  if (syncTimer) clearTimeout(syncTimer);
+async function flushRemoteSync(userId: string): Promise<void> {
+  if (isSyncing) {
+    pendingResyncUserId = userId;
+    return;
+  }
 
-  syncTimer = setTimeout(async () => {
-    if (isSyncing) return;
-    isSyncing = true;
-    syncStatusCallback?.('syncing');
+  if (!isSupabaseConfigured()) {
+    syncStatusCallback?.('error');
+    return;
+  }
 
-    try {
-      const localProgress = getProgress();
-      const success = await saveRemoteProgress(userId, localProgress);
-      syncStatusCallback?.(success ? 'synced' : 'error');
-    } catch (err) {
-      console.error('Sync failed:', err);
-      syncStatusCallback?.('error');
-    } finally {
-      isSyncing = false;
+  isSyncing = true;
+  syncStatusCallback?.('syncing');
+
+  try {
+    const localProgress = getProgress();
+    const success = await saveRemoteProgress(userId, localProgress);
+    syncStatusCallback?.(success ? 'synced' : 'error');
+  } catch (err) {
+    console.error('Sync failed:', err);
+    syncStatusCallback?.('error');
+  } finally {
+    isSyncing = false;
+    if (pendingResyncUserId) {
+      const nextUser = pendingResyncUserId;
+      pendingResyncUserId = null;
+      void flushRemoteSync(nextUser);
     }
-  }, 2000);
+  }
 }
 
 /**
- * Full sync on login: fetch remote → merge with local → save both.
+ * Debounced save to Supabase (2 second delay).
+ */
+export function syncProgressToRemote(userId: string): void {
+  if (!isSupabaseConfigured()) return;
+  if (syncTimer) clearTimeout(syncTimer);
+
+  syncTimer = setTimeout(() => {
+    void flushRemoteSync(userId);
+  }, SYNC_DEBOUNCE_MS);
+}
+
+/**
+ * Full sync on login: fetch remote -> merge with local -> save both.
+ * Never reports 'synced' when Supabase is unreachable or paused.
  */
 export async function syncOnLogin(userId: string): Promise<ProgressState> {
+  if (!isSupabaseConfigured()) {
+    syncStatusCallback?.('error');
+    return getProgress();
+  }
+
   syncStatusCallback?.('syncing');
 
   try {
     const local = getProgress();
-    const remote = await getRemoteProgress(userId);
+    const remoteResult = await getRemoteProgress(userId);
 
-    if (!remote) {
-      // No remote data yet — push local to remote
-      await saveRemoteProgress(userId, local);
-      syncStatusCallback?.('synced');
+    if (remoteResult.status === 'error') {
+      syncStatusCallback?.('error');
       return local;
     }
 
-    // Merge
-    const merged = mergeProgress(local, remote);
+    if (remoteResult.status === 'not_found') {
+      const saved = await saveRemoteProgress(userId, local);
+      syncStatusCallback?.(saved ? 'synced' : 'error');
+      return local;
+    }
 
-    // Save merged result to both
+    const merged = mergeProgress(local, remoteResult.progress);
     saveProgress(merged);
-    await saveRemoteProgress(userId, merged);
-
-    syncStatusCallback?.('synced');
+    const saved = await saveRemoteProgress(userId, merged);
+    syncStatusCallback?.(saved ? 'synced' : 'error');
     return merged;
   } catch (err) {
     console.error('Sync on login failed:', err);
