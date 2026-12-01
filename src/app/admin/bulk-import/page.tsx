@@ -4,10 +4,12 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import { isAdmin } from '@/lib/rbac';
-import { saveQuestionToSupabase } from '@/lib/supabaseLoader';
 import { invalidateQuestionsCache } from '@/lib/dataLoader';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
+import { AlertCircle, CheckCircle, FolderSearch, Upload } from 'lucide-react';
 
-interface FileInfo {
+interface ScanFile {
   department: string;
   year: string;
   fileName: string;
@@ -19,28 +21,7 @@ interface ScanData {
   totalDepartments: number;
   totalFiles: number;
   totalQuestions: number;
-  files: FileInfo[];
-}
-
-interface LoadedQuestion {
-  id: string;
-  question: string;
-  options: string[];
-  answer: string;
-  explanation: string;
-  topic: string;
-  difficulty: string;
-  source: string;
-}
-
-interface LoadedFile {
-  file: string;
-  department: string;
-  imported: number;
-  skipped: number;
-  total: number;
-  questions: LoadedQuestion[];
-  error?: string;
+  files: ScanFile[];
 }
 
 interface ProgressEntry {
@@ -48,6 +29,7 @@ interface ProgressEntry {
   department: string;
   imported: number;
   skipped: number;
+  failed: number;
   total: number;
   status: 'pending' | 'importing' | 'done' | 'error';
   error?: string;
@@ -57,11 +39,11 @@ export default function BulkImportPage() {
   const router = useRouter();
   const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [scanData, setScanData] = useState<ScanData | null>(null);
+  const [selectedDepts, setSelectedDepts] = useState<Set<string>>(new Set());
+  const [selectAll, setSelectAll] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [error, setError] = useState('');
-  const [selectedDepts, setSelectedDepts] = useState<Set<string>>(new Set());
-  const [selectAll, setSelectAll] = useState(true);
   const [progress, setProgress] = useState<ProgressEntry[]>([]);
 
   useEffect(() => {
@@ -76,13 +58,13 @@ export default function BulkImportPage() {
     setProgress([]);
     try {
       const res = await fetch('/api/import-exams');
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Scan failed');
-      }
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Scan failed');
+      }
       setScanData(data);
       setSelectedDepts(new Set(data.departments));
+      setSelectAll(true);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -91,11 +73,12 @@ export default function BulkImportPage() {
   };
 
   const toggleDept = (dept: string) => {
+    if (!scanData) return;
     const next = new Set(selectedDepts);
     if (next.has(dept)) next.delete(dept);
     else next.add(dept);
     setSelectedDepts(next);
-    setSelectAll(false);
+    setSelectAll(next.size === scanData.departments.length);
   };
 
   const toggleSelectAll = () => {
@@ -113,9 +96,7 @@ export default function BulkImportPage() {
     setIsImporting(true);
     setError('');
 
-    const filesToImport = scanData.files.filter(f =>
-      selectedDepts.has(f.department),
-    );
+    const filesToImport = scanData.files.filter(f => selectedDepts.has(f.department));
 
     setProgress(
       filesToImport.map(f => ({
@@ -123,8 +104,9 @@ export default function BulkImportPage() {
         department: f.department,
         imported: 0,
         skipped: 0,
+        failed: 0,
         total: f.questionCount,
-        status: 'pending' as const,
+        status: 'importing' as const,
       })),
     );
 
@@ -132,181 +114,141 @@ export default function BulkImportPage() {
       const res = await fetch('/api/import-exams', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: filesToImport }),
+        body: JSON.stringify({ files: filesToImport, commit: true }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to load questions');
+        throw new Error(data.error || 'Import failed');
       }
-      const data: { files: LoadedFile[] } = await res.json();
-      for (const fileData of data.files) {
-        setProgress(prev =>
-          prev.map(p =>
-            p.file === fileData.file ? { ...p, status: 'importing' as const } : p,
-          ),
-        );
 
-        if (fileData.error) {
-          setProgress(prev =>
-            prev.map(p =>
-              p.file === fileData.file
-                ? { ...p, status: 'error' as const, error: fileData.error }
-                : p,
-            ),
-          );
-          continue;
-        }
+      const resultFiles = (data.files || []) as Array<{
+        file: string;
+        department: string;
+        imported: number;
+        skipped: number;
+        failed: number;
+        total: number;
+        error?: string;
+      }>;
 
-        let fileOk = 0;
-        for (const q of fileData.questions) {
-          const ok = await saveQuestionToSupabase({
-            id: q.id,
-            question: q.question,
-            options: q.options,
-            answer: q.answer,
-            explanation: q.explanation,
-            topic: q.topic,
-            difficulty: q.difficulty as 'easy' | 'medium' | 'hard',
-            source: q.source,
-          });
-          if (ok) fileOk++;
-        }
-
-        setProgress(prev =>
-          prev.map(p =>
-            p.file === fileData.file
-              ? {
-                  ...p,
-                  status: 'done' as const,
-                  imported: fileOk,
-                  skipped: fileData.skipped,
-                }
-              : p,
-          ),
-        );
-      }
+      setProgress(
+        resultFiles.map(f => ({
+          ...f,
+          status: f.error ? ('error' as const) : ('done' as const),
+        })),
+      );
 
       invalidateQuestionsCache();
-      setProgress(prev => [...prev]);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
+      setProgress(prev =>
+        prev.map(p => ({
+          ...p,
+          status: 'error' as const,
+          error: e instanceof Error ? e.message : 'Import failed',
+        })),
+      );
     } finally {
       setIsImporting(false);
     }
   };
 
-  if (authLoading) {
-    return <div className="text-gray-500 text-center py-20">Loading...</div>;
-  }
+  if (authLoading || profileLoading) return <PageSkeleton />;
 
-  const totalImported = progress.filter(p => p.status === 'done').reduce((s, p) => s + p.imported, 0);
-  const totalSkipped = progress.filter(p => p.status === 'done').reduce((s, p) => s + p.skipped, 0);
-  const totalErrors = progress.filter(p => p.status === 'error').length +
-    progress.filter(p => p.status === 'done').reduce((s, p) => s + (p.total - p.imported - p.skipped), 0);
+  const totalImported = progress
+    .filter(p => p.status === 'done')
+    .reduce((s, p) => s + p.imported, 0);
+  const totalSkipped = progress
+    .filter(p => p.status === 'done')
+    .reduce((s, p) => s + p.skipped, 0);
+  const totalFailed = progress.reduce(
+    (s, p) => s + (p.status === 'error' ? Math.max(1, p.total) : p.failed),
+    0,
+  );
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 animate-in pb-20">
-      <div className="flex items-end justify-between border-b border-white/5 pb-6">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white uppercase italic tracking-tighter">
-            Bulk Import
-          </h1>
-          <p className="text-gray-500 text-xs sm:text-sm mt-1 uppercase font-bold tracking-widest">
-            Import exam questions from server filesystem
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="max-w-6xl mx-auto space-y-6 py-4 pb-20">
+      <AdminPageHeader
+        title="Bulk"
+        accent="Import"
+        subtitle="Scan local exam archives and batch-upsert into Supabase."
+        actions={
           <button
+            type="button"
             onClick={handleScan}
             disabled={isScanning || isImporting}
-            className="px-5 py-2.5 rounded-xl bg-accent-purple hover:bg-accent-purple-light text-white font-black uppercase tracking-widest text-xs transition-all disabled:opacity-50"
+            className="btn-primary inline-flex items-center gap-2 text-label-xs disabled:opacity-50"
           >
-            {isScanning ? 'Scanning...' : 'Scan Directory'}
+            <FolderSearch className="w-4 h-4" />
+            {isScanning ? 'Scanning...' : 'Scan Archive'}
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl text-xs font-bold">
-          {error}
+        <div className="p-4 rounded-xl bg-error-container border border-error/30 text-on-error-container text-label-sm flex items-center gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {!scanData && !isScanning && (
-        <div className="glass-card p-16 text-center border-white/5">
-          <div className="text-5xl mb-6">📂</div>
-          <h2 className="text-xl font-black text-white italic uppercase tracking-tighter mb-3">
-            No Scan Data
-          </h2>
-          <p className="text-gray-400 text-sm max-w-md mx-auto leading-relaxed">
-            Click <strong>Scan Directory</strong> to discover exam files in the
-            server&apos;s <code className="text-accent-purple">~/exams</code>{' '}
-            directory. You&apos;ll see a preview before importing.
+        <div className="card p-12 sm:p-16 text-center space-y-4">
+          <div className="text-5xl">📂</div>
+          <h2 className="text-headline-xl-mobile font-bold text-on-surface">No Scan Loaded</h2>
+          <p className="text-body-base text-on-surface-variant max-w-md mx-auto">
+            Click <strong>Scan Archive</strong> to inspect JSON exam archives under{' '}
+            <code className="text-primary font-mono">EXAMS_PATH</code> (defaults to{' '}
+            <code className="text-primary font-mono">./Exit exam Questions</code>).
           </p>
         </div>
       )}
 
-      {isScanning && (
-        <div className="glass-card p-16 text-center border-white/5">
-          <div className="animate-spin text-4xl mb-4">⏳</div>
-          <p className="text-gray-400">Scanning exam files...</p>
-        </div>
-      )}
+      {isScanning && <PageSkeleton />}
 
       {scanData && !isScanning && !isImporting && progress.length === 0 && (
         <>
-          <div className="grid grid-cols-4 gap-4">
-            <div className="glass-card p-5 text-center border-white/5">
-              <div className="text-3xl font-black text-white italic">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="card p-5 text-center">
+              <div className="text-headline-2xl font-bold text-on-surface">
                 {scanData.totalDepartments}
               </div>
-              <div className="text-[10px] text-gray-500 font-black uppercase tracking-widest mt-1">
-                Departments
-              </div>
+              <div className="text-label-xs text-on-surface-variant mt-1">Archives</div>
             </div>
-            <div className="glass-card p-5 text-center border-white/5">
-              <div className="text-3xl font-black text-white italic">
+            <div className="card p-5 text-center">
+              <div className="text-headline-2xl font-bold text-on-surface">
                 {scanData.totalFiles}
               </div>
-              <div className="text-[10px] text-gray-500 font-black uppercase tracking-widest mt-1">
-                Exam Files
-              </div>
+              <div className="text-label-xs text-on-surface-variant mt-1">Exam Files</div>
             </div>
-            <div className="glass-card p-5 text-center border-white/5">
-              <div className="text-3xl font-black text-accent-purple italic">
+            <div className="card p-5 text-center">
+              <div className="text-headline-2xl font-bold text-primary">
                 {scanData.totalQuestions}
               </div>
-              <div className="text-[10px] text-gray-500 font-black uppercase tracking-widest mt-1">
-                Total Questions
-              </div>
+              <div className="text-label-xs text-on-surface-variant mt-1">Total Questions</div>
             </div>
-            <div className="glass-card p-5 text-center border-white/5">
-              <div className="text-3xl font-black text-emerald-400 italic">
-                {scanData.files.filter(f => selectedDepts.has(f.department)).reduce((s, f) => s + f.questionCount, 0)}
+            <div className="card p-5 text-center">
+              <div className="text-headline-2xl font-bold text-secondary">
+                {scanData.files
+                  .filter(f => selectedDepts.has(f.department))
+                  .reduce((s, f) => s + f.questionCount, 0)}
               </div>
-              <div className="text-[10px] text-gray-500 font-black uppercase tracking-widest mt-1">
-                Selected Questions
-              </div>
+              <div className="text-label-xs text-on-surface-variant mt-1">Selected</div>
             </div>
           </div>
 
-          <div className="glass-card border-white/5 overflow-hidden">
-            <div className="p-5 border-b border-white/5 flex items-center justify-between">
-              <h3 className="text-sm font-black text-white italic uppercase tracking-widest">
-                Departments
-              </h3>
+          <div className="card overflow-hidden">
+            <div className="p-5 border-b border-outline-variant flex items-center justify-between">
+              <h3 className="text-body-base font-bold text-on-surface">Exam Archives</h3>
               <button
+                type="button"
                 onClick={toggleSelectAll}
-                className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all ${
-                  selectAll
-                    ? 'bg-accent-purple/20 text-accent-purple'
-                    : 'bg-white/5 text-gray-400 hover:text-white'
-                }`}
+                className="btn-secondary text-label-xs py-1.5 px-3"
               >
                 {selectAll ? 'Deselect All' : 'Select All'}
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 p-5 max-h-96 overflow-y-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5 max-h-96 overflow-y-auto">
               {scanData.departments.map(dept => {
                 const deptFiles = scanData.files.filter(f => f.department === dept);
                 const total = deptFiles.reduce((s, f) => s + f.questionCount, 0);
@@ -314,19 +256,19 @@ export default function BulkImportPage() {
                 return (
                   <button
                     key={dept}
+                    type="button"
                     onClick={() => toggleDept(dept)}
-                    className={`text-left p-3 rounded-xl border transition-all ${
+                    className={`text-left p-4 rounded-xl border transition-all ${
                       isSelected
-                        ? 'bg-accent-purple/10 border-accent-purple/30 text-white'
-                        : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:border-white/30'
+                        ? 'bg-primary-container/25 border-primary text-on-surface'
+                        : 'bg-surface-container-low border-outline-variant text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
-                    <div className="text-[10px] font-black uppercase tracking-wider leading-tight mb-1">
+                    <div className="text-label-sm font-bold leading-tight mb-1">
                       {dept.replace(/-/g, ' ')}
                     </div>
-                    <div className="text-[10px] opacity-60">
-                      {deptFiles.length} file{deptFiles.length !== 1 ? 's' : ''},{' '}
-                      {total} Qs
+                    <div className="text-label-xs">
+                      {deptFiles.length} file{deptFiles.length !== 1 ? 's' : ''} · {total} Qs
                     </div>
                   </button>
                 );
@@ -335,18 +277,16 @@ export default function BulkImportPage() {
           </div>
 
           {selectedDepts.size > 0 && (
-            <div className="glass-card border-white/5 overflow-hidden">
-              <div className="p-5 border-b border-white/5">
-                <h3 className="text-sm font-black text-white italic uppercase tracking-widest">
-                  Selected Files Preview
-                </h3>
+            <div className="card overflow-hidden">
+              <div className="p-5 border-b border-outline-variant">
+                <h3 className="text-body-base font-bold text-on-surface">Selected Files Preview</h3>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="w-full text-label-sm">
                   <thead>
-                    <tr className="border-b border-white/5 text-gray-500 font-black uppercase tracking-widest">
-                      <th className="text-left p-3 pl-5">Department</th>
-                      <th className="text-left p-3">Year</th>
+                    <tr className="border-b border-outline-variant text-on-surface-variant text-label-xs uppercase">
+                      <th className="text-left p-3 pl-5">Archive</th>
+                      <th className="text-left p-3">Year / Group</th>
                       <th className="text-left p-3">File</th>
                       <th className="text-right p-3 pr-5">Questions</th>
                     </tr>
@@ -354,19 +294,17 @@ export default function BulkImportPage() {
                   <tbody>
                     {scanData.files
                       .filter(f => selectedDepts.has(f.department))
-                      .map((file, i) => (
+                      .map(file => (
                         <tr
                           key={`${file.department}-${file.year}-${file.fileName}`}
-                          className={`border-b border-white/5 hover:bg-white/5 transition-colors ${
-                            i % 2 === 0 ? 'bg-white/[0.02]' : ''
-                          }`}
+                          className="border-b border-outline-variant/60 hover:bg-surface-container-low"
                         >
-                          <td className="p-3 pl-5 font-bold text-white">
+                          <td className="p-3 pl-5 font-semibold text-on-surface">
                             {file.department.replace(/-/g, ' ')}
                           </td>
-                          <td className="p-3">{file.year}</td>
-                          <td className="p-3 text-gray-400">{file.fileName}</td>
-                          <td className="p-3 pr-5 text-right font-bold text-accent-purple">
+                          <td className="p-3 text-on-surface-variant">{file.year}</td>
+                          <td className="p-3 text-on-surface-variant">{file.fileName}</td>
+                          <td className="p-3 pr-5 text-right font-bold text-primary">
                             {file.questionCount}
                           </td>
                         </tr>
@@ -377,85 +315,72 @@ export default function BulkImportPage() {
             </div>
           )}
 
-          <div className="flex gap-4">
-            <button
-              onClick={handleImport}
-              disabled={isImporting || selectedDepts.size === 0}
-              className="flex-1 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-black uppercase tracking-widest text-sm transition-all shadow-[0_0_30px_rgba(16,185,129,0.2)] hover:shadow-[0_0_40px_rgba(16,185,129,0.4)] disabled:shadow-none"
-            >
-              {isImporting
-                ? 'Saving to Database...'
-                : `Save ${selectedDepts.size} Department${selectedDepts.size !== 1 ? 's' : ''} to Database`}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={isImporting || selectedDepts.size === 0}
+            className="btn-primary w-full py-3.5 inline-flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Upload className="w-4 h-4" />
+            {isImporting
+              ? 'Batch Importing...'
+              : `Import ${selectedDepts.size} Archive${selectedDepts.size !== 1 ? 's' : ''} to Supabase`}
+          </button>
         </>
       )}
 
       {progress.length > 0 && (
-        <div className="glass-card border-white/5 overflow-hidden">
-          <div className="p-5 border-b border-white/5">
-            <h3 className="text-sm font-black text-white italic uppercase tracking-widest">
-              Import Progress
-            </h3>
-            <p className="text-gray-400 text-xs mt-1">
-              {totalImported} saved, {totalSkipped} skipped (duplicates), {totalErrors} errors across {progress.length} files
+        <div className="card overflow-hidden">
+          <div className="p-5 border-b border-outline-variant">
+            <h3 className="text-body-base font-bold text-on-surface">Import Results</h3>
+            <p className="text-label-xs text-on-surface-variant mt-1">
+              {totalImported} saved · {totalSkipped} skipped (already present) · {totalFailed} failed
             </p>
           </div>
 
-          {!isImporting && progress.every(p => p.status === 'done') && (
-            <div className="mx-5 mt-5 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-center">
-              <div className="text-3xl mb-2">✅</div>
-              <h4 className="text-emerald-400 font-black uppercase tracking-widest text-sm">
-                Import Complete!
-              </h4>
-              <p className="text-emerald-400/70 text-xs mt-1">
-                {totalImported} new questions saved to database.
-                {totalSkipped > 0 && ` ${totalSkipped} duplicates skipped.`}
-                {totalErrors > 0 && ` ${totalErrors} errors.`}
-              </p>
+          {!isImporting && progress.some(p => p.status === 'done') && (
+            <div className="m-5 p-4 rounded-xl bg-secondary-container/30 border border-secondary/30 flex items-center gap-3 text-secondary">
+              <CheckCircle className="w-5 h-5 shrink-0" />
+              <div className="text-label-sm font-medium">
+                {totalImported} new questions imported. {totalSkipped > 0 && `${totalSkipped} skipped.`}
+              </div>
             </div>
           )}
 
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-96 overflow-y-auto divide-y divide-outline-variant/60">
             {progress.map(entry => (
-              <div
-                key={entry.file}
-                className="flex items-center gap-4 p-4 border-b border-white/5 text-sm"
-              >
-                <div className="text-lg">
-                  {entry.status === 'done' && entry.imported === entry.total && '✅'}
-                  {entry.status === 'done' && entry.imported < entry.total && entry.skipped > 0 && '♻️'}
-                  {entry.status === 'done' && entry.imported < entry.total && entry.skipped === 0 && '⚠️'}
+              <div key={entry.file} className="flex items-center gap-4 p-4 text-label-sm">
+                <span>
+                  {entry.status === 'done' && entry.failed === 0 && '✅'}
+                  {entry.status === 'done' && entry.failed > 0 && '⚠️'}
                   {entry.status === 'importing' && '⏳'}
                   {entry.status === 'error' && '❌'}
-                  {entry.status === 'pending' && '⏸️'}
-                </div>
+                </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-white font-medium truncate">{entry.file}</div>
-                  <div className="text-gray-500 text-xs">
+                  <div className="text-on-surface font-medium truncate">{entry.file}</div>
+                  <div className="text-label-xs text-on-surface-variant">
                     {entry.status === 'done'
-                      ? `${entry.imported} saved, ${entry.skipped} skipped`
+                      ? `${entry.imported} saved, ${entry.skipped} skipped, ${entry.failed} failed`
                       : entry.status === 'importing'
-                        ? 'Saving...'
-                        : entry.status === 'error'
-                          ? `Error: ${entry.error || 'Unknown'}`
-                          : `${entry.total} questions ready`}
+                        ? 'Importing on server...'
+                        : `Error: ${entry.error || 'Unknown'}`}
                   </div>
                 </div>
                 {entry.status === 'done' && (
-                  <div className="text-emerald-400 font-bold text-xs whitespace-nowrap">
+                  <div className="text-secondary font-bold text-label-xs whitespace-nowrap">
                     {entry.imported}/{entry.total}
-                    {entry.skipped > 0 && ` (${entry.skipped} exist)`}
                   </div>
                 )}
               </div>
             ))}
           </div>
-          {!isImporting && progress.some(p => p.status === 'done') && (
-            <div className="p-5 border-t border-white/5">
+
+          {!isImporting && (
+            <div className="p-5 border-t border-outline-variant">
               <button
+                type="button"
                 onClick={() => setProgress([])}
-                className="px-5 py-2 rounded-xl bg-accent-purple/20 text-accent-purple hover:bg-accent-purple/30 font-black uppercase tracking-widest text-xs transition-all"
+                className="btn-secondary text-label-xs"
               >
                 Start New Import
               </button>

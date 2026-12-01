@@ -102,9 +102,50 @@ export function parseExamQuestion(
   };
 }
 
+/**
+ * Loads questions from either a curated Question[] JSON file (repo Exit exam Questions format)
+ * or a RawExamFile ({ questions: RawQuestion[] }).
+ */
 export function loadExamQuestions(fileInfo: ExamFileInfo, rootDir?: string): Question[] {
-  const safePath = rootDir ? resolveConfinedPath(rootDir, fileInfo.filePath) : path.resolve(fileInfo.filePath);
-  const content: RawExamFile = JSON.parse(fs.readFileSync(safePath, 'utf-8'));
+  const safePath = rootDir
+    ? resolveConfinedPath(rootDir, fileInfo.filePath)
+    : path.resolve(fileInfo.filePath);
+  const parsed: unknown = JSON.parse(fs.readFileSync(safePath, 'utf-8'));
+
+  if (Array.isArray(parsed)) {
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item, idx) => {
+        const diff =
+          typeof item.difficulty === 'string' &&
+          (item.difficulty === 'easy' || item.difficulty === 'hard')
+            ? item.difficulty
+            : 'medium';
+        return {
+          id:
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim()
+              : `exam_${fileInfo.department}_${idx + 1}`,
+          question: String(item.question || ''),
+          options: Array.isArray(item.options) ? item.options.map(String) : [],
+          answer: String(item.answer || ''),
+          explanation: String(item.explanation || ''),
+          topic: String(item.topic || 'Computer Science'),
+          difficulty: diff,
+          source: String(item.source || fileInfo.department),
+          major: typeof item.major === 'string' ? item.major : 'Computer Science',
+          sub_type: typeof item.sub_type === 'string' ? item.sub_type : 'past_exam',
+          year:
+            typeof item.year === 'string' || typeof item.year === 'number'
+              ? item.year
+              : fileInfo.year,
+          imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : undefined,
+        } satisfies Question;
+      })
+      .filter(q => q.question && q.options.length >= 2 && q.answer);
+  }
+
+  const content = parsed as RawExamFile;
   const dept = fileInfo.department;
   const typeLabel = fileInfo.fileName === 'model.json' ? ' Model' : '';
   return (content.questions || [])

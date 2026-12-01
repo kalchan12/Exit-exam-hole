@@ -20,6 +20,7 @@ const ImportRequestSchema = z.object({
     )
     .max(500)
     .default([]),
+  commit: z.boolean().optional().default(true),
 });
 
 function readExamQuestionCount(filePath: string): number {
@@ -50,7 +51,6 @@ function scanDirectory(): ExamFileInfo[] {
       .filter(d => d.isDirectory() && !d.isSymbolicLink())
       .map(d => d.name);
 
-    // Support direct JSON files inside a department folder (e.g. Exit exam Questions/<Exam>/<file>.json)
     for (const entry of entries) {
       if (entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.json')) {
         const filePath = resolveConfinedPath(EXAMS_ROOT, path.join(dept, entry.name));
@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 });
     }
 
-    const selectedFiles = parsed.data.files;
+    const { files: selectedFiles, commit } = parsed.data;
     const allFiles = scanDirectory();
     const filesToImport = allFiles.filter(f =>
       selectedFiles.some(
@@ -148,35 +148,27 @@ export async function POST(request: NextRequest) {
     const dbClient = getSupabaseAdmin() ?? admin.supabase;
     const { data: existingRows, error: queryError } = await dbClient
       .from('questions')
-      .select('id');
+      .select('id')
+      .range(0, 9999);
 
     if (queryError) {
       return NextResponse.json(
-        { error: 'Unable to query existing questions from Supabase' },
+        { error: 'Supabase is currently unavailable or paused.' },
         { status: 503 },
       );
     }
 
     const existingIdSet = new Set((existingRows || []).map((r: { id: string }) => r.id));
 
-    const result: {
+    const result: Array<{
       file: string;
       department: string;
       imported: number;
       skipped: number;
+      failed: number;
       total: number;
-      questions: Array<{
-        id: string;
-        question: string;
-        options: string[];
-        answer: string;
-        explanation: string;
-        topic: string;
-        difficulty: string;
-        source: string;
-      }>;
       error?: string;
-    }[] = [];
+    }> = [];
 
     for (const fileInfo of filesToImport) {
       try {
@@ -184,22 +176,45 @@ export async function POST(request: NextRequest) {
         const newQuestions = questions.filter(q => !existingIdSet.has(q.id));
         const skipped = questions.length - newQuestions.length;
 
+        let imported = 0;
+        let failed = 0;
+
+        if (commit && newQuestions.length > 0) {
+          const chunkSize = 100;
+          for (let i = 0; i < newQuestions.length; i += chunkSize) {
+            const chunk = newQuestions.slice(i, i + chunkSize).map(q => ({
+              id: q.id,
+              question: q.question,
+              options: q.options,
+              answer: q.answer,
+              explanation: q.explanation || '',
+              topic: q.topic,
+              difficulty: q.difficulty || 'medium',
+              source: q.source,
+              major: q.major ?? null,
+              sub_type: q.sub_type ?? null,
+              year: q.year !== undefined ? String(q.year) : null,
+              image_url: q.imageUrl ?? null,
+            }));
+            const { error: upsertErr } = await dbClient
+              .from('questions')
+              .upsert(chunk, { onConflict: 'id' });
+            if (upsertErr) {
+              failed += chunk.length;
+            } else {
+              imported += chunk.length;
+              chunk.forEach(c => existingIdSet.add(c.id));
+            }
+          }
+        }
+
         result.push({
           file: `${fileInfo.department}/${fileInfo.year}/${fileInfo.fileName}`,
           department: fileInfo.department,
-          imported: 0,
+          imported,
           skipped,
+          failed,
           total: questions.length,
-          questions: newQuestions.map(q => ({
-            id: q.id,
-            question: q.question,
-            options: q.options,
-            answer: q.answer,
-            explanation: q.explanation || '',
-            topic: q.topic,
-            difficulty: q.difficulty || 'medium',
-            source: q.source,
-          })),
         });
       } catch {
         result.push({
@@ -207,8 +222,8 @@ export async function POST(request: NextRequest) {
           department: fileInfo.department,
           imported: 0,
           skipped: 0,
+          failed: 0,
           total: 0,
-          questions: [],
           error: 'Failed to parse exam file',
         });
       }
