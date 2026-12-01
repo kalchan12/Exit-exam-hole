@@ -18,7 +18,7 @@ export default function ExamDisclaimerModal({
   const isDaily = selectedCategory === 'Daily Challenge';
   const displayTitle = is2017 ? 'Exit Exam 2017' : selectedCategory;
   const displayDesc = is2017
-    ? "Enter the **2017 Vault**! This is based on actual materials, but we're still in 'active review' mode. If you see a typo that looks like ancient Script, don't worry—it's either a deployment error or you're just not smart enough to understand it yet. We're also working on adding those missing diagrams soon. Don't say we didn't warn you!"
+    ? 'Past Exit Exam 2017 questions curated for realistic exam practice. Review explanations carefully after submission and flag uncertain items to revisit before grading.'
     : isDaily
       ? "Today's curated **5-question Daily Challenge** across Computer Science topics. Complete it to sharpen weak spots and keep your streak alive!"
       : 'Official certification and exit exam questions provided for academic preparation.';

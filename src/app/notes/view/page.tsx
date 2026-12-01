@@ -125,7 +125,9 @@ function NoteViewContent() {
         date: new Date().toISOString(),
       };
       setNote(updated);
-      saveCustomNote(updated);
+      if (isAdmin(profile ?? user)) {
+        saveCustomNote(updated);
+      }
       setRefreshMsg('Synced from GitHub!');
       setTimeout(() => setRefreshMsg(''), 3000);
     } catch {

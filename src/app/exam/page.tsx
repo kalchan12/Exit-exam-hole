@@ -17,6 +17,7 @@ import {
   recordExamSubmission,
   syncProgressToRemote,
   PROGRESS_UPDATED_EVENT,
+  type ProgressState,
 } from '@/lib/progressManager';
 import { getDailyChallenge } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
@@ -39,6 +40,7 @@ import {
   FileText,
   WifiOff,
   RefreshCw,
+  LayoutGrid,
 } from 'lucide-react';
 import {
   topicMeta,
@@ -53,12 +55,14 @@ import { PINNED_DEPARTMENTS } from '@/lib/constants/game';
 interface StoredExamSession {
   userAnswers: Record<string, string>;
   visitedIds: string[];
+  flaggedIds?: string[];
   currentIndex: number;
   timeLeft: number | null;
   isDisclaimerAccepted: boolean;
   isFinished: boolean;
   isReviewMode: boolean;
   quizScore: { correct: number; total: number };
+  lastEarnedXp?: number | null;
 }
 
 function getSessionKey(examKey: string): string {
@@ -84,15 +88,19 @@ function ExamContent() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(examFromUrl);
   const [currentIndex, setCurrentIndex] = useState(0);
   const mounted = useMounted();
-  const [progressState, setProgressState] = useState(() => getProgress());
+  const [progressState, setProgressState] = useState<ProgressState | null>(null);
   const [isFinished, setIsFinished] = useState(false);
   const [isReviewMode, setIsReviewMode] = useState(false);
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
   const [visitedIds, setVisitedIds] = useState<Set<string>>(new Set());
+  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
+  const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
+  const [lastEarnedXp, setLastEarnedXp] = useState<number | null>(null);
   const [quizScore, setQuizScore] = useState({ correct: 0, total: 0 });
   const [isDisclaimerAccepted, setIsDisclaimerAccepted] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showComingSoonDepts, setShowComingSoonDepts] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const restoredKeyRef = useRef<string | null>(null);
 
@@ -204,6 +212,7 @@ function ExamContent() {
         const parsed = JSON.parse(raw) as StoredExamSession;
         setUserAnswers(parsed.userAnswers || {});
         setVisitedIds(new Set(parsed.visitedIds || []));
+        setFlaggedIds(new Set(parsed.flaggedIds || []));
         setCurrentIndex(
           Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
         );
@@ -212,6 +221,7 @@ function ExamContent() {
         setIsFinished(Boolean(parsed.isFinished));
         setIsReviewMode(Boolean(parsed.isReviewMode));
         setQuizScore(parsed.quizScore || { correct: 0, total: filteredQuestions.length });
+        setLastEarnedXp(parsed.lastEarnedXp ?? null);
         return;
       }
     } catch {
@@ -220,6 +230,8 @@ function ExamContent() {
 
     setUserAnswers({});
     setVisitedIds(new Set());
+    setFlaggedIds(new Set());
+    setLastEarnedXp(null);
     setCurrentIndex(0);
     setTimeLeft(null);
     setIsFinished(false);
@@ -235,12 +247,14 @@ function ExamContent() {
       const payload: StoredExamSession = {
         userAnswers,
         visitedIds: Array.from(visitedIds),
+        flaggedIds: Array.from(flaggedIds),
         currentIndex,
         timeLeft,
         isDisclaimerAccepted,
         isFinished,
         isReviewMode,
         quizScore,
+        lastEarnedXp,
       };
       sessionStorage.setItem(getSessionKey(selectedCategory), JSON.stringify(payload));
     } catch {
@@ -250,12 +264,14 @@ function ExamContent() {
     selectedCategory,
     userAnswers,
     visitedIds,
+    flaggedIds,
     currentIndex,
     timeLeft,
     isDisclaimerAccepted,
     isFinished,
     isReviewMode,
     quizScore,
+    lastEarnedXp,
   ]);
 
   const currentQuestion = filteredQuestions[currentIndex];
@@ -294,9 +310,13 @@ function ExamContent() {
     });
 
     if (entries.length > 0) {
+      const beforeXp = getProgress().xp;
       const updated = recordExamSubmission(entries, correct, filteredQuestions.length);
       setProgressState(updated);
+      setLastEarnedXp(Math.max(0, updated.xp - beforeXp));
       if (user) syncProgressToRemote(user.id);
+    } else {
+      setLastEarnedXp(0);
     }
 
     setQuizScore({ correct, total: filteredQuestions.length });
@@ -358,6 +378,75 @@ function ExamContent() {
     }
   }, [currentIndex]);
 
+  const toggleFlagCurrent = useCallback(() => {
+    if (!currentQuestion || isReviewMode) return;
+    setFlaggedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(currentQuestion.id)) next.delete(currentQuestion.id);
+      else next.add(currentQuestion.id);
+      return next;
+    });
+  }, [currentQuestion, isReviewMode]);
+
+  // Keyboard shortcuts during live & review exam modes (1-4 / A-D, Left/Right, F to flag)
+  useEffect(() => {
+    if (!selectedCategory || !isDisclaimerAccepted || isFinished || !currentQuestion) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrevious();
+      } else if ((e.key === 'f' || e.key === 'F') && !isReviewMode) {
+        e.preventDefault();
+        toggleFlagCurrent();
+      } else if (!isReviewMode) {
+        const idxMap: Record<string, number> = {
+          '1': 0,
+          '2': 1,
+          '3': 2,
+          '4': 3,
+          a: 0,
+          A: 0,
+          b: 1,
+          B: 1,
+          c: 2,
+          C: 2,
+          d: 3,
+          D: 3,
+        };
+        const optIndex = idxMap[e.key];
+        if (optIndex !== undefined && currentQuestion.options[optIndex]) {
+          e.preventDefault();
+          handleSelectAnswer(currentQuestion.options[optIndex]);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    selectedCategory,
+    isDisclaimerAccepted,
+    isFinished,
+    isReviewMode,
+    currentQuestion,
+    handleNext,
+    handlePrevious,
+    toggleFlagCurrent,
+    handleSelectAnswer,
+  ]);
+
   const clearCurrentSession = useCallback(() => {
     if (selectedCategory) {
       try {
@@ -373,6 +462,9 @@ function ExamContent() {
     setCurrentIndex(0);
     setUserAnswers({});
     setVisitedIds(new Set());
+    setFlaggedIds(new Set());
+    setLastEarnedXp(null);
+    setMobileNavigatorOpen(false);
     setIsFinished(false);
     setIsReviewMode(false);
     setQuizScore({ correct: 0, total: 0 });
@@ -385,20 +477,16 @@ function ExamContent() {
   };
 
   const getHumorMessage = (percentage: number) => {
-    if (percentage === 100) return 'Final Boss of nerds.';
-    if (percentage > 90) return 'you are a nerd.';
-    if (percentage > 80) return 'You are smart.';
-    if (percentage > 70) return 'not bad.';
-    if (percentage === 67) return '6 7 genz memes.';
-    if (percentage >= 60) return 'mid.';
-    if (percentage > 50) return 'almost human?';
-    if (percentage === 50) return 'You almost died but god had mercy for you at last minute.';
-    if (percentage >= 30) return 'you are cooked.';
-    if (percentage >= 20) return 'keep grinding — review your mistakes!';
-    return 'time to hit the notes and try again!';
+    if (percentage === 100) return 'Flawless run! Complete mastery of every question in this set.';
+    if (percentage >= 90) return 'Outstanding score — well above the exit exam benchmark.';
+    if (percentage >= 80) return 'Strong performance! Review the few missed explanations to lock in 90%+.';
+    if (percentage >= 70) return 'Solid pass — keep drilling weak topics in Practice Mode.';
+    if (percentage >= 50) return 'Passing score! Target your lowest topics to build a wider safety margin.';
+    if (percentage >= 30) return 'Close — review the incorrect explanations below and drill those topics.';
+    return 'Great diagnostic run! Study the topic notes and retake once you review your mistakes.';
   };
 
-  const progress = progressState;
+  const progress = progressState || { xp: 0, streak: 0 };
 
   if (!mounted || loadingData) return <PageSkeleton />;
 
@@ -478,41 +566,102 @@ function ExamContent() {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {filteredDeptEntries.map(([dept, sources], index) => {
-            const count = sources.reduce((sum, src) => sum + (countsBySource.get(src) || 0), 0);
-            const meta =
-              dept === 'Computer Science'
-                ? { icon: '💻' }
-                : dept === 'Software Engineering'
-                  ? { icon: '🛠️' }
-                  : defaultMeta;
+        <div className="space-y-6">
+          {(() => {
+            const deptCards = filteredDeptEntries.map(([dept, sources]) => {
+              const count = sources.reduce((sum, src) => sum + (countsBySource.get(src) || 0), 0);
+              return { dept, sources, count };
+            });
+            const availableDepts = deptCards.filter(d => d.count > 0);
+            const comingSoonDepts = deptCards.filter(d => d.count === 0);
+
+            const renderDeptCard = (
+              { dept, sources, count }: { dept: string; sources: string[]; count: number },
+              index: number,
+            ) => {
+              const meta =
+                dept === 'Computer Science'
+                  ? { icon: '💻' }
+                  : dept === 'Software Engineering'
+                    ? { icon: '🛠️' }
+                    : defaultMeta;
+              return (
+                <button
+                  key={dept}
+                  onClick={() => router.push(`/exam?department=${encodeURIComponent(dept)}`)}
+                  style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
+                  className={`card-hover flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4 ${
+                    count === 0 ? 'opacity-75' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full mb-4">
+                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                      {meta.icon}
+                    </div>
+                    {count === 0 && (
+                      <span className="badge bg-surface-container-highest text-on-surface-variant text-[10px]">
+                        Coming Soon
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors">
+                    {dept}
+                  </h3>
+
+                  <p className="text-label-sm text-on-surface-variant flex-1 mb-4">
+                    {sources.length} exam set{sources.length !== 1 ? 's' : ''} configured
+                  </p>
+
+                  <div className="flex items-center gap-2 mt-auto">
+                    <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
+                    <span className="text-label-xs text-on-surface-variant">Questions</span>
+                  </div>
+                </button>
+              );
+            };
+
             return (
-              <button
-                key={dept}
-                onClick={() => router.push(`/exam?department=${encodeURIComponent(dept)}`)}
-                style={{ animationDelay: `${index * 40}ms` }}
-                className="card-hover flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4"
-              >
-                <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
-                  {meta.icon}
-                </div>
+              <>
+                {availableDepts.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-label-xs font-bold uppercase tracking-wider text-primary">
+                        Available Question Banks ({availableDepts.length})
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                      {availableDepts.map(renderDeptCard)}
+                    </div>
+                  </div>
+                )}
 
-                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors">
-                  {dept}
-                </h3>
-
-                <p className="text-label-sm text-on-surface-variant flex-1 mb-4">
-                  {sources.length} exam set{sources.length !== 1 ? 's' : ''} available
-                </p>
-
-                <div className="flex items-center gap-2 mt-auto">
-                  <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                  <span className="text-label-xs text-on-surface-variant">Questions</span>
-                </div>
-              </button>
+                {comingSoonDepts.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-label-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                        Other Departments ({comingSoonDepts.length})
+                      </h2>
+                      {!searchQuery && availableDepts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowComingSoonDepts(prev => !prev)}
+                          className="text-label-xs font-semibold text-primary hover:underline"
+                        >
+                          {showComingSoonDepts ? 'Hide empty departments' : `Show all ${comingSoonDepts.length}`}
+                        </button>
+                      )}
+                    </div>
+                    {(searchQuery || availableDepts.length === 0 || showComingSoonDepts) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                        {comingSoonDepts.map(renderDeptCard)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             );
-          })}
+          })()}
         </div>
 
         {searchQuery && filteredDeptEntries.length === 0 && (
@@ -602,18 +751,29 @@ function ExamContent() {
               return (
                 <div
                   key={topic}
-                  role="button"
-                  tabIndex={0}
-                  onClick={openExam}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      openExam();
-                    }
-                  }}
                   style={{ animationDelay: `${index * 40}ms` }}
-                  className="card-hover relative flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4"
+                  className="card-hover relative flex flex-col text-left group animate-in fade-in slide-in-from-bottom-4"
                 >
+                  <button
+                    type="button"
+                    onClick={openExam}
+                    className="flex flex-col items-start p-6 text-left w-full flex-1"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                      {is2017 ? '🎓' : meta.icon}
+                    </div>
+                    <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left pr-6">
+                      {topic}
+                    </h3>
+                    <p className="text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
+                      {displayDesc}
+                    </p>
+                    <div className="flex items-center gap-2 mt-auto">
+                      <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
+                      <span className="text-label-xs text-on-surface-variant">Questions</span>
+                    </div>
+                  </button>
+
                   {userIsAdmin && (
                     <div className="absolute top-3 right-3 z-10 flex gap-2">
                       <button
@@ -627,20 +787,6 @@ function ExamContent() {
                       </button>
                     </div>
                   )}
-
-                  <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
-                    {is2017 ? '🎓' : meta.icon}
-                  </div>
-                  <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left">
-                    {topic}
-                  </h3>
-                  <p className="text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
-                    {displayDesc}
-                  </p>
-                  <div className="flex items-center gap-2 mt-auto">
-                    <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                    <span className="text-label-xs text-on-surface-variant">Questions</span>
-                  </div>
                 </div>
               );
             })}
@@ -677,6 +823,7 @@ function ExamContent() {
         timeLeft={timeLeft}
         selectedCategory={selectedCategory}
         department={department}
+        earnedXp={lastEarnedXp}
         topicMeta={topicMeta}
         formatTime={formatTime}
         getHumorMessage={getHumorMessage}
@@ -686,14 +833,15 @@ function ExamContent() {
           setCurrentIndex(0);
         }}
         onRestart={resetExam}
+        onExit={clearCurrentSession}
       />
     );
   }
 
   // --- LIVE EXAM ---
   return (
-    <div className="flex flex-col h-full">
-      <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm">
+    <div className="flex flex-col min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)]">
+      <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm rounded-t-xl">
         <div className="flex items-center gap-4">
           <button
             onClick={() => {
@@ -762,9 +910,9 @@ function ExamContent() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {timeLeft !== null && !isReviewMode && (
-            <div className="sm:hidden flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant">
+            <div className="sm:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-container border border-outline-variant">
               <Timer
                 className={`w-3.5 h-3.5 ${
                   timeLeft <= TIMER_WARNING_SECONDS
@@ -787,6 +935,15 @@ function ExamContent() {
               </span>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setMobileNavigatorOpen(true)}
+            className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-outline-variant text-on-surface hover:bg-surface-container text-label-xs font-medium"
+            aria-label="Open question navigator"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden xs:inline">Grid</span>
+          </button>
           {isReviewMode ? (
             <button
               onClick={() => {
@@ -810,13 +967,15 @@ function ExamContent() {
       </header>
 
       {currentQuestion ? (
-        <div className="flex-1 flex overflow-hidden max-w-[1280px] w-full mx-auto px-4 lg:px-margin-desktop gap-gutter py-6">
+        <div className="flex-1 flex min-h-0 overflow-hidden max-w-[1280px] w-full mx-auto px-4 lg:px-margin-desktop gap-gutter py-6">
           <ExamQuestionPanel
             question={currentQuestion}
             index={currentIndex}
             total={filteredQuestions.length}
             userAnswers={userAnswers}
             isReviewMode={isReviewMode}
+            isFlagged={flaggedIds.has(currentQuestion.id)}
+            onToggleFlag={toggleFlagCurrent}
             onSelectAnswer={handleSelectAnswer}
             onNext={handleNext}
             onPrevious={handlePrevious}
@@ -828,8 +987,11 @@ function ExamContent() {
             filteredQuestions={filteredQuestions}
             userAnswers={userAnswers}
             visitedQuestionIds={visitedIds}
+            flaggedQuestionIds={flaggedIds}
             currentIndex={currentIndex}
             isReviewMode={isReviewMode}
+            mobileOpen={mobileNavigatorOpen}
+            onCloseMobile={() => setMobileNavigatorOpen(false)}
             onNavigate={idx => setCurrentIndex(idx)}
             onFinish={handleFinish}
             onBackToResults={() => {

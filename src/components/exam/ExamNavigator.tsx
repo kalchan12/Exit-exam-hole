@@ -1,13 +1,17 @@
 'use client';
 
 import type { Question } from '@/lib/dataLoader';
+import { Flag, X } from 'lucide-react';
 
 interface ExamNavigatorProps {
   filteredQuestions: Question[];
   userAnswers: Record<string, string>;
   visitedQuestionIds?: Set<string>;
+  flaggedQuestionIds?: Set<string>;
   currentIndex: number;
   isReviewMode: boolean;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
   onNavigate: (index: number) => void;
   onFinish: () => void;
   onBackToResults?: () => void;
@@ -17,8 +21,11 @@ export default function ExamNavigator({
   filteredQuestions,
   userAnswers,
   visitedQuestionIds,
+  flaggedQuestionIds,
   currentIndex,
   isReviewMode,
+  mobileOpen = false,
+  onCloseMobile,
   onNavigate,
   onFinish,
   onBackToResults,
@@ -26,15 +33,27 @@ export default function ExamNavigator({
   const answeredCount = Object.keys(userAnswers).length;
   const pct = filteredQuestions.length > 0 ? (answeredCount / filteredQuestions.length) * 100 : 0;
 
-  return (
-    <aside className="w-[280px] shrink-0 h-full flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden max-lg:hidden">
+  const content = (
+    <>
       <div className="p-4 border-b border-outline-variant bg-surface">
-        <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">Overview</h3>
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-headline-xl-mobile font-bold text-on-surface">Overview</h3>
+          {mobileOpen && onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high"
+              aria-label="Close navigator"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <div className="progress-bar flex-1">
             <div className="progress-bar-fill" style={{ width: `${pct}%` }} />
           </div>
-          <span className="text-label-xs font-bold text-on-surface-variant w-10 text-right tabular-nums">
+          <span className="text-label-xs font-bold text-on-surface-variant w-12 text-right tabular-nums">
             {answeredCount}/{filteredQuestions.length}
           </span>
         </div>
@@ -49,6 +68,9 @@ export default function ExamNavigator({
             <div className="w-2.5 h-2.5 rounded-full bg-tertiary-fixed-dim" /> Skipped
           </div>
           <div className="flex items-center gap-1.5 text-label-xs text-on-surface-variant">
+            <Flag className="w-2.5 h-2.5 text-tertiary" /> Flagged
+          </div>
+          <div className="flex items-center gap-1.5 text-label-xs text-on-surface-variant">
             <div className="w-2.5 h-2.5 rounded-full bg-surface-container border border-outline-variant" /> Unseen
           </div>
         </div>
@@ -58,13 +80,14 @@ export default function ExamNavigator({
             const isCurrent = currentIndex === idx;
             const isAnswered = Boolean(userAnswers[q.id]);
             const isSkipped = !isAnswered && Boolean(visitedQuestionIds?.has(q.id));
+            const isFlagged = Boolean(flaggedQuestionIds?.has(q.id));
             const isCorrectFlag = isReviewMode ? userAnswers[q.id] === q.answer : false;
             const isWrong = isReviewMode
               ? Boolean(userAnswers[q.id]) && userAnswers[q.id] !== q.answer
               : false;
 
             let btnClass =
-              'aspect-square rounded-lg flex items-center justify-center text-label-xs font-medium transition-all border ';
+              'relative aspect-square rounded-lg flex items-center justify-center text-label-xs font-medium transition-all border ';
 
             if (isCurrent) {
               btnClass +=
@@ -91,11 +114,21 @@ export default function ExamNavigator({
             return (
               <button
                 key={q.id}
-                onClick={() => onNavigate(idx)}
+                type="button"
+                onClick={() => {
+                  onNavigate(idx);
+                  onCloseMobile?.();
+                }}
                 className={btnClass}
-                aria-label={`Question ${idx + 1}`}
+                aria-label={`Question ${idx + 1}${isFlagged ? ' (flagged)' : ''}`}
               >
                 {idx + 1}
+                {isFlagged && (
+                  <span
+                    className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-tertiary border border-surface-container-lowest"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}
@@ -105,7 +138,11 @@ export default function ExamNavigator({
       <div className="p-4 border-t border-outline-variant bg-surface-container-low text-center">
         {isReviewMode ? (
           <button
-            onClick={onBackToResults}
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onBackToResults?.();
+            }}
             className="w-full py-2 rounded-lg bg-primary text-on-primary text-label-sm font-medium hover:brightness-110 transition-all"
           >
             Back to Results
@@ -114,15 +151,44 @@ export default function ExamNavigator({
           <>
             <span className="text-label-xs text-on-surface-variant block mb-2">Ready to grade?</span>
             <button
-              onClick={onFinish}
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onFinish();
+              }}
               disabled={answeredCount === 0}
               className="w-full py-2 rounded-lg border border-outline text-label-sm font-medium text-on-surface hover:bg-surface-container-high transition-colors disabled:opacity-40"
             >
-              Submit & Finish
+              Submit &amp; Finish
             </button>
           </>
         )}
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="w-[280px] shrink-0 h-full flex flex-col bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden max-lg:hidden">
+        {content}
+      </aside>
+
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex justify-end bg-black/50 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Exam question navigator"
+          onClick={onCloseMobile}
+        >
+          <aside
+            className="w-[min(320px,88vw)] h-full flex flex-col bg-surface-container-lowest border-l border-outline-variant shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            {content}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

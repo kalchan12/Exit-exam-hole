@@ -1,10 +1,18 @@
 'use client';
 
-import { Suspense, useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useMounted } from '@/hooks/useMounted';
 import Link from 'next/link';
-import { getBytes, getCourses, deleteCustomByte, type Byte } from '@/lib/dataLoader';
+import {
+  getBytes,
+  getCourses,
+  deleteCustomByte,
+  invalidateBytesCache,
+  type Byte,
+} from '@/lib/dataLoader';
+import { deleteByteFromSupabase } from '@/lib/supabaseLoader';
+import { isSupabaseConfigured } from '@/lib/supabaseClient';
 import { clearGitHubCache } from '@/lib/githubFetcher';
 import { markSectionChecked } from '@/lib/notifications';
 import { useAuth } from '@/components/AuthProvider';
@@ -36,6 +44,13 @@ function BytesContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const mounted = useMounted();
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setCurrentSubject(subjectFromUrl);
@@ -64,16 +79,29 @@ function BytesContent() {
     }
   };
 
-  const handleDelete = (byteId: string, e: React.MouseEvent) => {
+  const handleDelete = async (byteId: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (deleteConfirm === byteId) {
       deleteCustomByte(byteId);
+      if (userIsAdmin) {
+        try {
+          const { deleteByteFromLocalFile } = await import('@/app/admin/actions');
+          await deleteByteFromLocalFile(byteId);
+        } catch {
+          /* ignore read-only local FS error when cloud delete applies */
+        }
+        if (isSupabaseConfigured()) {
+          await deleteByteFromSupabase(byteId);
+        }
+        invalidateBytesCache();
+      }
       setDeleteConfirm(null);
       loadBytes();
     } else {
       setDeleteConfirm(byteId);
-      setTimeout(() => setDeleteConfirm(null), 3000);
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = setTimeout(() => setDeleteConfirm(null), 3000);
     }
   };
 
@@ -228,13 +256,15 @@ function BytesContent() {
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search all learning bytes globally..."
+            aria-label="Search learning bytes"
             className="input-field pl-10"
           />
         </div>
         <select
           value={majorFilter}
           onChange={e => setMajorFilter(e.target.value)}
-          className="input-field w-fit min-w-[130px]"
+          aria-label="Filter by major"
+          className="input-field w-full sm:w-fit min-w-[130px]"
         >
           <option value="all">Any Major</option>
           <option value="CSE">CSE Focus</option>

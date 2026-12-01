@@ -42,7 +42,7 @@ function PracticeContent() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [offlineMode, setOfflineMode] = useState(false);
-  const [progress, setProgress] = useState<ProgressState>(() => getProgress());
+  const [progress, setProgress] = useState<ProgressState | null>(null);
 
   const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic);
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
@@ -87,7 +87,7 @@ function PracticeContent() {
   const missedCount = useMemo(
     () =>
       questions.filter(
-        q => progress.answeredQuestions[q.id] && !progress.correctAnswers[q.id],
+        q => progress?.answeredQuestions[q.id] && !progress?.correctAnswers[q.id],
       ).length,
     [questions, progress],
   );
@@ -97,10 +97,10 @@ function PracticeContent() {
       if (selectedTopic !== 'all' && q.topic !== selectedTopic) return false;
       if (selectedDifficulty !== 'all' && q.difficulty !== selectedDifficulty) return false;
       if (selectedSource !== 'all' && q.source !== selectedSource) return false;
-      if (practiceMode === 'unanswered' && progress.answeredQuestions[q.id]) return false;
+      if (practiceMode === 'unanswered' && progress?.answeredQuestions[q.id]) return false;
       if (
         practiceMode === 'missed' &&
-        (!progress.answeredQuestions[q.id] || progress.correctAnswers[q.id])
+        (!progress?.answeredQuestions[q.id] || progress?.correctAnswers[q.id])
       ) {
         return false;
       }
@@ -138,10 +138,55 @@ function PracticeContent() {
     [currentQuestion, selectedChoice, user],
   );
 
-  const goToIndex = (nextIdx: number) => {
+  const goToIndex = useCallback((nextIdx: number) => {
     setCurrentIndex(nextIdx);
     setSelectedChoice(null);
-  };
+  }, []);
+
+  // Keyboard shortcuts: 1-4 / A-D to answer, Left/Right arrows to step
+  useEffect(() => {
+    if (!currentQuestion) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToIndex(Math.min(filteredQuestions.length - 1, safeIndex + 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToIndex(Math.max(0, safeIndex - 1));
+      } else if (selectedChoice === null) {
+        const idxMap: Record<string, number> = {
+          '1': 0,
+          '2': 1,
+          '3': 2,
+          '4': 3,
+          a: 0,
+          A: 0,
+          b: 1,
+          B: 1,
+          c: 2,
+          C: 2,
+          d: 3,
+          D: 3,
+        };
+        const optIdx = idxMap[e.key];
+        if (optIdx !== undefined && currentQuestion.options[optIdx]) {
+          e.preventDefault();
+          handleSelectOption(currentQuestion.options[optIdx]);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentQuestion, selectedChoice, safeIndex, filteredQuestions.length, goToIndex, handleSelectOption]);
 
   const handleShuffle = () => {
     const ids = shuffleArray(filteredQuestions.map(q => q.id));
@@ -182,7 +227,7 @@ function PracticeContent() {
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-surface-container border border-outline-variant">
             <Zap className="w-4 h-4 text-primary" />
             <span className="text-sm font-bold text-on-surface tabular-nums">
-              {progress.xp.toLocaleString()} XP
+              {(progress?.xp ?? 0).toLocaleString()} XP
             </span>
           </div>
         </div>
@@ -413,7 +458,23 @@ function PracticeContent() {
                 </span>
               </div>
               <div className="text-body-base text-on-surface-variant prose prose-sm max-w-none prose-p:text-on-surface-variant">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    img: ({ src, alt, ...props }) => {
+                      const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                      if (!safeSrc) return null;
+                      return (
+                        <img
+                          {...props}
+                          src={safeSrc}
+                          alt={alt || 'Explanation diagram'}
+                          className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
+                        />
+                      );
+                    },
+                  }}
+                >
                   {currentQuestion.explanation || `Correct answer: ${currentQuestion.answer}`}
                 </ReactMarkdown>
               </div>

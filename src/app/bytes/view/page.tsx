@@ -43,8 +43,17 @@ function ByteViewContent() {
       setLoading(false);
       return;
     }
+
+    let cancelled = false;
+    setLoading(true);
+    setSelectedAnswers({});
+    setRelatedQuestions([]);
+    setIsCompleted(false);
+
     async function loadData() {
       const bytes = await getBytes();
+      if (cancelled) return;
+
       const sorted = [...bytes].sort((a, b) => {
         const dateA = a.date ? new Date(a.date).getTime() : 0;
         const dateB = b.date ? new Date(b.date).getTime() : 0;
@@ -61,6 +70,7 @@ function ByteViewContent() {
           console.error('Failed to auto-fetch GitHub byte:', e);
         }
       }
+      if (cancelled) return;
 
       setByte(current || null);
       if (id) {
@@ -69,11 +79,17 @@ function ByteViewContent() {
       }
       if (current && current.relatedQuestionIds && current.relatedQuestionIds.length > 0) {
         const allQuestions = await getQuestions();
-        setRelatedQuestions(allQuestions.filter(q => current.relatedQuestionIds!.includes(q.id)));
+        if (!cancelled) {
+          setRelatedQuestions(allQuestions.filter(q => current.relatedQuestionIds!.includes(q.id)));
+        }
       }
       setLoading(false);
     }
     loadData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   if (loading) {
@@ -97,9 +113,13 @@ function ByteViewContent() {
     );
   }
 
-  const currentIndex = allBytes.findIndex(b => b.id === id);
-  const prevByte = currentIndex > 0 ? allBytes[currentIndex - 1] : null;
-  const nextByte = currentIndex < allBytes.length - 1 ? allBytes[currentIndex + 1] : null;
+  const siblingBytes = allBytes.filter(
+    b => b.topic === byte.topic && (b.sub_topic || 'General') === (byte.sub_topic || 'General'),
+  );
+  const navPool = siblingBytes.length > 0 ? siblingBytes : allBytes;
+  const currentIndex = navPool.findIndex(b => b.id === id);
+  const prevByte = currentIndex > 0 ? navPool[currentIndex - 1] : null;
+  const nextByte = currentIndex >= 0 && currentIndex < navPool.length - 1 ? navPool[currentIndex + 1] : null;
 
   const rawVideos =
     byte.videoUrls && byte.videoUrls.length > 0
@@ -240,7 +260,23 @@ function ByteViewContent() {
                   return (
                     <div key={q.id} className="card p-5">
                       <div className="text-body-base text-on-surface font-medium mb-4 prose prose-sm max-w-none prose-p:text-on-surface">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            img: ({ src, alt, ...props }) => {
+                              const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                              if (!safeSrc) return null;
+                              return (
+                                <img
+                                  {...props}
+                                  src={safeSrc}
+                                  alt={alt || 'Question diagram'}
+                                  className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
+                                />
+                              );
+                            },
+                          }}
+                        >
                           {`${qIndex + 1}. ${q.question}`}
                         </ReactMarkdown>
                       </div>
@@ -298,7 +334,23 @@ function ByteViewContent() {
                             {isCorrect ? 'Correct!' : 'Incorrect.'}
                           </strong>
                           <div className="prose prose-sm max-w-none">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            <ReactMarkdown
+                              remarkPlugins={[remarkGfm]}
+                              components={{
+                                img: ({ src, alt, ...props }) => {
+                                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                                  if (!safeSrc) return null;
+                                  return (
+                                    <img
+                                      {...props}
+                                      src={safeSrc}
+                                      alt={alt || 'Explanation diagram'}
+                                      className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
+                                    />
+                                  );
+                                },
+                              }}
+                            >
                               {q.explanation}
                             </ReactMarkdown>
                           </div>

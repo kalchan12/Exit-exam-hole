@@ -156,26 +156,83 @@ function NotesContent() {
     const courseNotes = sortedCourseNotes[selectedCourse] || [];
     const colors = TOPIC_COLORS[selectedCourse] || 'from-gray-500/20 to-gray-600/20 border-gray-500/30';
     const icon = TOPIC_ICONS[selectedCourse] || '📖';
+    const hasActiveFilters = Boolean(searchQuery || labelFilter !== 'all');
 
     return (
       <div className="space-y-6 py-4">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => selectCourse(null)}
-            aria-label="Back to all courses"
-            className="w-9 h-9 rounded-xl bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors shrink-0"
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => selectCourse(null)}
+              aria-label="Back to all courses"
+              className="w-9 h-9 rounded-xl bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors shrink-0"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${colors} flex items-center justify-center text-lg shrink-0`}>
+              {icon}
+            </div>
+            <div>
+              <h1 className="text-headline-xl-mobile font-bold text-on-surface">{selectedCourse}</h1>
+              <p className="text-label-sm text-on-surface-variant">
+                {courseNotes.length} chapter{courseNotes.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setLabelFilter('all');
+              }}
+              className="text-label-xs font-semibold text-primary hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="card p-3 flex flex-col sm:flex-row flex-wrap gap-3">
+          <div className="flex-1 min-w-[180px] relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder={`Search in ${selectedCourse}...`}
+              aria-label={`Search chapters in ${selectedCourse}`}
+              className="input-field pl-10"
+            />
+          </div>
+          <select
+            value={labelFilter}
+            onChange={e => setLabelFilter(e.target.value)}
+            aria-label="Filter chapters by label"
+            className="input-field w-full sm:w-fit min-w-[130px]"
           >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${colors} flex items-center justify-center text-lg shrink-0`}>
-            {icon}
-          </div>
-          <div>
-            <h1 className="text-headline-xl-mobile font-bold text-on-surface">{selectedCourse}</h1>
-            <p className="text-label-sm text-on-surface-variant">
-              {courseNotes.length} chapter{courseNotes.length !== 1 ? 's' : ''}
-            </p>
-          </div>
+            <option value="all">All Labels</option>
+            <option value="Course Material">Course Material</option>
+            <option value="Syllabus">Syllabus</option>
+            <option value="Short Note">Short Note</option>
+            {allLabels
+              .filter(l => !['Course Material', 'Syllabus', 'Short Note'].includes(l))
+              .map(l => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+          </select>
+          <select
+            value={sortOrder}
+            onChange={e => setSortOrder(e.target.value as 'asc' | 'desc')}
+            aria-label="Sort chapter order"
+            className="input-field w-full sm:w-fit min-w-[130px]"
+          >
+            <option value="asc">Chapter 1 → N</option>
+            <option value="desc">Chapter N → 1</option>
+          </select>
         </div>
 
         {courseNotes.length === 0 && (
@@ -255,13 +312,15 @@ function NotesContent() {
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search notes..."
+            aria-label="Search notes"
             className="input-field pl-10"
           />
         </div>
         <select
           value={topicFilter}
           onChange={e => setTopicFilter(e.target.value)}
-          className="input-field w-fit min-w-[140px]"
+          aria-label="Filter notes by course"
+          className="input-field w-full sm:w-fit min-w-[140px]"
         >
           <option value="all">All Courses</option>
           {courses.map(t => (
@@ -273,7 +332,8 @@ function NotesContent() {
         <select
           value={labelFilter}
           onChange={e => setLabelFilter(e.target.value)}
-          className="input-field w-fit min-w-[130px]"
+          aria-label="Filter notes by label"
+          className="input-field w-full sm:w-fit min-w-[130px]"
         >
           <option value="all">All Labels</option>
           <option value="Course Material">Course Material</option>
@@ -290,7 +350,8 @@ function NotesContent() {
         <select
           value={sortOrder}
           onChange={e => setSortOrder(e.target.value as 'asc' | 'desc')}
-          className="input-field w-fit min-w-[130px]"
+          aria-label="Sort chapter order"
+          className="input-field w-full sm:w-fit min-w-[130px]"
         >
           <option value="asc">Chapter 1 → N</option>
           <option value="desc">Chapter N → 1</option>

@@ -2,9 +2,10 @@
 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, X as XIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, X as XIcon, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
-import { DIFFICULTY_COLORS, POINTS_PER_QUESTION } from '@/lib/constants/exam';
+import { DIFFICULTY_COLORS } from '@/lib/constants/exam';
+import { XP_CORRECT_ANSWER } from '@/lib/constants/game';
 import { toSafeImageUrl } from '@/lib/sanitizeUrl';
 
 interface ExamQuestionPanelProps {
@@ -13,6 +14,8 @@ interface ExamQuestionPanelProps {
   total: number;
   userAnswers: Record<string, string>;
   isReviewMode: boolean;
+  isFlagged?: boolean;
+  onToggleFlag?: () => void;
   onSelectAnswer: (answer: string) => void;
   onNext: () => void;
   onPrevious: () => void;
@@ -26,6 +29,8 @@ export default function ExamQuestionPanel({
   total,
   userAnswers,
   isReviewMode,
+  isFlagged = false,
+  onToggleFlag,
   onSelectAnswer,
   onNext,
   onPrevious,
@@ -40,7 +45,7 @@ export default function ExamQuestionPanel({
   return (
     <main className="flex-1 overflow-y-auto pr-2 pb-12 custom-scrollbar">
       <div className="max-w-[800px] mx-auto flex flex-col gap-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="bg-primary-container text-on-primary-container px-3 py-1 rounded-full text-label-xs font-bold shadow-sm">
               Q.{String(index + 1).padStart(2, '0')} / {total}
@@ -55,7 +60,24 @@ export default function ExamQuestionPanel({
               <span className="badge-hard">Incorrect</span>
             )}
           </div>
-          <div className="text-label-sm text-on-surface-variant">+{POINTS_PER_QUESTION} Points</div>
+          <div className="flex items-center gap-3">
+            {!isReviewMode && onToggleFlag && (
+              <button
+                type="button"
+                onClick={onToggleFlag}
+                aria-pressed={isFlagged}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-label-xs font-medium transition-colors ${
+                  isFlagged
+                    ? 'bg-tertiary-container text-on-tertiary-container border-tertiary/40'
+                    : 'border-outline-variant text-on-surface-variant hover:bg-surface-container'
+                }`}
+              >
+                <Flag className="w-3.5 h-3.5" />
+                {isFlagged ? 'Flagged' : 'Flag'}
+              </button>
+            )}
+            <div className="text-label-sm text-on-surface-variant">+{XP_CORRECT_ANSWER} XP</div>
+          </div>
         </div>
 
         <div className="text-body-lg text-on-surface leading-relaxed prose prose-lg max-w-none prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
@@ -153,7 +175,23 @@ export default function ExamQuestionPanel({
               Detailed Analysis
             </span>
             <div className="text-body-base text-on-surface-variant leading-relaxed prose prose-sm max-w-none prose-p:text-on-surface-variant prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  img: ({ src, alt, ...props }) => {
+                    const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                    if (!safeSrc) return null;
+                    return (
+                      <img
+                        {...props}
+                        src={safeSrc}
+                        alt={alt || 'Explanation diagram'}
+                        className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
+                      />
+                    );
+                  },
+                }}
+              >
                 {question.explanation}
               </ReactMarkdown>
             </div>

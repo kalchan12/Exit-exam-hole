@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { BarChart3 } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
+import { SECONDS_PER_QUESTION } from '@/lib/constants/exam';
 import { XP_CORRECT_ANSWER, XP_EXAM_COMPLETED, XP_PERFECT_SCORE_BONUS } from '@/lib/constants/game';
 
 interface ExamResultsViewProps {
@@ -13,11 +14,13 @@ interface ExamResultsViewProps {
   timeLeft: number | null;
   selectedCategory: string | null;
   department: string | null;
+  earnedXp?: number | null;
   topicMeta: Record<string, { icon: string; gradient: string; border: string }>;
   formatTime: (seconds: number) => string;
   getHumorMessage: (percentage: number) => string;
   onReview: () => void;
   onRestart: () => void;
+  onExit?: () => void;
 }
 
 export default function ExamResultsView({
@@ -27,21 +30,25 @@ export default function ExamResultsView({
   timeLeft,
   selectedCategory,
   department,
+  earnedXp: actualEarnedXp,
   topicMeta,
   formatTime,
   getHumorMessage,
   onReview,
   onRestart,
+  onExit,
 }: ExamResultsViewProps) {
   const router = useRouter();
   const answeredCount = Object.keys(userAnswers).length;
   const pct = quizScore.total > 0 ? Math.round((quizScore.correct / quizScore.total) * 100) : 0;
-  const earnedXp =
+  const passed = pct >= 50;
+  const fallbackXp =
     answeredCount === 0
       ? 0
       : quizScore.correct * XP_CORRECT_ANSWER +
         XP_EXAM_COMPLETED +
         (quizScore.total > 0 && quizScore.correct === quizScore.total ? XP_PERFECT_SCORE_BONUS : 0);
+  const earnedXp = typeof actualEarnedXp === 'number' ? actualEarnedXp : fallbackXp;
 
   const topicBreakdown = useMemo(() => {
     const grouped = new Map<string, { total: number; correct: number }>();
@@ -71,6 +78,17 @@ export default function ExamResultsView({
         <p className="text-body-base text-on-surface-variant">
           You&apos;ve completed the {selectedCategory === 'all' ? 'Full Mock' : selectedCategory} simulation.
         </p>
+        <div className="pt-1">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-xs font-bold border ${
+              passed
+                ? 'bg-secondary-fixed-dim/30 text-secondary border-secondary/30'
+                : 'bg-error-container/30 text-error border-error/30'
+            }`}
+          >
+            {passed ? 'Passed (50% Exit Exam Benchmark Met)' : 'Below 50% Exit Exam Benchmark'}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-2xl mx-auto">
@@ -98,7 +116,9 @@ export default function ExamResultsView({
           <div className={`text-sm font-bold ${timeLeft === 0 ? 'text-error' : 'text-secondary'}`}>
             {timeLeft === 0
               ? "Time's up!"
-              : formatTime(Math.max(0, filteredQuestions.length * 60 - (timeLeft || 0)))}
+              : formatTime(
+                  Math.max(0, filteredQuestions.length * SECONDS_PER_QUESTION - (timeLeft || 0)),
+                )}
           </div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">Time</div>
         </div>
@@ -160,6 +180,7 @@ export default function ExamResultsView({
         </button>
         <button
           onClick={() => {
+            onExit?.();
             if (department) {
               router.push(`/exam?department=${encodeURIComponent(department)}`);
             } else {
