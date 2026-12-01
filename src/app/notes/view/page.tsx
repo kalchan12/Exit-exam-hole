@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -8,15 +8,27 @@ import Link from 'next/link';
 import { getNotes, saveCustomNote, type Note } from '@/lib/dataLoader';
 import { recordNoteCompleted, getProgress, syncProgressToRemote } from '@/lib/progressManager';
 import { useAuth } from '@/components/AuthProvider';
+import { isAdmin } from '@/lib/rbac';
 import { fetchGitHubNote } from '@/lib/githubFetcher';
-import { ChevronLeft, ChevronRight, RefreshCw, Edit, CheckCircle, Video, ExternalLink } from 'lucide-react';
+import { extractChapterNum, formatDate } from '@/lib/utils';
+import {
+  normalizeYouTubeEmbedUrl,
+  resolveMarkdownImageUrl,
+  toSafeHref,
+  toSafeImageUrl,
+} from '@/lib/sanitizeUrl';
+import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
+import {
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  Edit,
+  CheckCircle,
+  Video,
+  ExternalLink,
+} from 'lucide-react';
 
-function extractChapterNum(title: string): number {
-  const match = title.match(/Chapter\s+(\d+)/i);
-  return match ? parseInt(match[1], 10) : 999;
-}
-
-export default function NoteViewPage() {
+function NoteViewContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get('id');
   const router = useRouter();
@@ -24,33 +36,35 @@ export default function NoteViewPage() {
   const [note, setNote] = useState<Note | null>(null);
   const [allNotes, setAllNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [isCompleted, setIsCompleted] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editVideoUrl, setEditVideoUrl] = useState('');
+  const [videoError, setVideoError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshMsg, setRefreshMsg] = useState('');
 
   useEffect(() => {
-    if (!id) { setLoading(false); return; }
-    getNotes().then(async (notes) => {
-      const sorted = [...notes].sort((a, b) => {
-        const numA = extractChapterNum(a.title);
-        const numB = extractChapterNum(b.title);
-        return numA - numB;
-      });
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    getNotes().then(async notes => {
+      const sorted = [...notes].sort(
+        (a, b) => extractChapterNum(a.title) - extractChapterNum(b.title),
+      );
       setAllNotes(sorted);
-      let foundNote = sorted.find((n) => n.id === id) || null;
-      
+      let foundNote = sorted.find(n => n.id === id) || null;
+
       if (foundNote && !foundNote.body && foundNote.githubUrl) {
-         try {
-            const fresh = await fetchGitHubNote(foundNote.githubUrl, foundNote.topic);
-            foundNote = { ...foundNote, body: fresh.body || '', images: fresh.images };
-         } catch {
-            console.error('Failed to auto-fetch GitHub note:');
-         }
+        try {
+          const fresh = await fetchGitHubNote(foundNote.githubUrl, foundNote.topic);
+          foundNote = { ...foundNote, body: fresh.body || '', images: fresh.images };
+        } catch {
+          console.error('Failed to auto-fetch GitHub note');
+        }
       }
-      
+
       setNote(foundNote);
       setLoading(false);
     });
@@ -59,18 +73,23 @@ export default function NoteViewPage() {
   useEffect(() => {
     if (id) {
       const state = getProgress();
-      setIsCompleted(!!state.completedNotes?.[id]);
+      setIsCompleted(Boolean(state.completedNotes?.[id]));
     }
   }, [id]);
 
   const courseNotes = useMemo(() => {
     if (!note) return [];
-    return allNotes.filter((n) => (n.course || n.topic) === (note.course || note.topic));
+    return allNotes.filter(n => (n.course || n.topic) === (note.course || note.topic));
   }, [allNotes, note]);
 
-  const currentIndex = courseNotes.findIndex((n) => n.id === id);
+  const currentIndex = courseNotes.findIndex(n => n.id === id);
   const prevNote = currentIndex > 0 ? courseNotes[currentIndex - 1] : null;
-  const nextNote = currentIndex >= 0 && currentIndex < courseNotes.length - 1 ? courseNotes[currentIndex + 1] : null;
+  const nextNote =
+    currentIndex >= 0 && currentIndex < courseNotes.length - 1
+      ? courseNotes[currentIndex + 1]
+      : null;
+
+  const canEditNote = Boolean(isAdmin(profile ?? user) || note?.source === 'Local');
 
   const goNext = () => {
     if (!id || !nextNote) return;
@@ -78,12 +97,12 @@ export default function NoteViewPage() {
       recordNoteCompleted(id);
       if (user) syncProgressToRemote(user.id);
     }
-    router.push(`/notes/view?id=${nextNote.id}`);
+    router.push(`/notes/view?id=${encodeURIComponent(nextNote.id)}`);
   };
 
   const goPrev = () => {
     if (!prevNote) return;
-    router.push(`/notes/view?id=${prevNote.id}`);
+    router.push(`/notes/view?id=${encodeURIComponent(prevNote.id)}`);
   };
 
   const handleComplete = () => {
@@ -99,7 +118,12 @@ export default function NoteViewPage() {
     setRefreshMsg('');
     try {
       const fresh = await fetchGitHubNote(note.githubUrl, note.topic, true);
-      const updated = { ...note, body: fresh.body || '', images: fresh.images, date: new Date().toISOString() };
+      const updated = {
+        ...note,
+        body: fresh.body || '',
+        images: fresh.images,
+        date: new Date().toISOString(),
+      };
       setNote(updated);
       saveCustomNote(updated);
       setRefreshMsg('Synced from GitHub!');
@@ -114,28 +138,19 @@ export default function NoteViewPage() {
 
   const handleEditSave = () => {
     if (!note || !editVideoUrl.trim()) return;
-    const url = editVideoUrl.trim();
+    const normalized = normalizeYouTubeEmbedUrl(editVideoUrl.trim());
+    if (!normalized) {
+      setVideoError('Please enter a valid YouTube URL (youtube.com or youtu.be).');
+      return;
+    }
+    setVideoError('');
     const currentUrls = note.videoUrls || (note.videoUrl ? [note.videoUrl] : []);
-    if (currentUrls.includes(url)) return;
-    const newUrls = [...currentUrls, url];
+    if (currentUrls.includes(normalized)) return;
+    const newUrls = [...currentUrls, normalized];
     const updated = { ...note, videoUrls: newUrls, videoUrl: newUrls[0] };
     setNote(updated);
     saveCustomNote(updated);
     setEditVideoUrl('');
-  };
-
-  const normalizeVideoUrl = (url: string): string => {
-    let normalized = url.trim();
-    if (!normalized) return '';
-    if (normalized.includes('youtube.com/watch?v=')) {
-      const videoId = new URL(normalized).searchParams.get('v');
-      if (videoId) normalized = `https://www.youtube.com/embed/${videoId}`;
-    } else if (normalized.includes('youtu.be/')) {
-      const parts = normalized.split('/');
-      const videoId = parts[parts.length - 1].split('?')[0];
-      if (videoId) normalized = `https://www.youtube.com/embed/${videoId}`;
-    }
-    return normalized;
   };
 
   if (loading) {
@@ -152,73 +167,110 @@ export default function NoteViewPage() {
     return (
       <div className="max-w-4xl mx-auto text-center py-20">
         <h2 className="text-headline-2xl font-bold text-on-surface mb-4">Note not found</h2>
-        <button onClick={() => router.push('/notes')} className="btn-primary">Return to Notes</button>
+        <button onClick={() => router.push('/notes')} className="btn-primary">
+          Return to Notes
+        </button>
       </div>
     );
   }
 
-  const formatDate = (isoString?: string) => {
-    if (!isoString) return 'Unknown Date';
-    return new Date(isoString).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  };
-
   const bodyContent = note.body || '*This note has no content.*';
+  const rawVideos =
+    note.videoUrls && note.videoUrls.length > 0
+      ? note.videoUrls
+      : note.videoUrl
+        ? [note.videoUrl]
+        : [];
+  const safeVideos = rawVideos
+    .map(v => normalizeYouTubeEmbedUrl(v))
+    .filter((v): v is string => Boolean(v));
+  const extraImages = (note.images || [])
+    .filter(img => !bodyContent.includes(img))
+    .map(img => toSafeImageUrl(img))
+    .filter((img): img is string => Boolean(img));
 
   return (
     <div className="max-w-5xl mx-auto pb-16">
-      <div className="card mt-4 relative overflow-hidden">
+      <div className="card mt-4 relative overflow-x-clip">
         {/* Sticky header */}
-        <div className="sticky top-0 z-50 bg-surface/80 backdrop-blur-xl border-b border-outline-variant p-4 sm:px-8 rounded-t-xl">
-          <div className="flex items-center justify-between">
+        <div className="sticky top-0 z-30 bg-surface/85 backdrop-blur-xl border-b border-outline-variant p-4 sm:px-8 rounded-t-xl">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Link href="/notes" className="inline-flex items-center gap-2 text-label-xs font-bold text-on-surface-variant hover:text-primary transition-all">
+              <Link
+                href={`/notes?course=${encodeURIComponent(note.course || note.topic)}`}
+                className="inline-flex items-center gap-2 text-label-xs font-bold text-on-surface-variant hover:text-primary transition-all"
+              >
                 <div className="w-7 h-7 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center">
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </div>
                 <span className="hidden sm:inline">Library</span>
               </Link>
-              {note?.githubUrl && (
-                <button onClick={handleRefresh} disabled={isRefreshing}
-                  className="ml-2 inline-flex items-center gap-1.5 text-label-xs font-bold text-on-surface-variant hover:text-primary bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1.5 transition-all">
+              {note.githubUrl && (
+                <button
+                  onClick={handleRefresh}
+                  disabled={isRefreshing}
+                  className="ml-2 inline-flex items-center gap-1.5 text-label-xs font-bold text-on-surface-variant hover:text-primary bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1.5 transition-all"
+                >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                   {isRefreshing ? 'Syncing...' : 'Sync'}
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               {refreshMsg && (
-                <span className="text-label-xs font-bold text-secondary animate-in fade-in">{refreshMsg}</span>
+                <span className="text-label-xs font-bold text-secondary animate-in fade-in">
+                  {refreshMsg}
+                </span>
               )}
-              <button onClick={() => setIsEditing(!isEditing)}
-                className="inline-flex items-center gap-1.5 text-label-xs font-bold text-on-surface-variant hover:text-primary bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1.5 transition-all">
-                <Edit className="w-3.5 h-3.5" />
-                Edit
-              </button>
-              <span className="text-label-xs text-on-surface-variant truncate">{note.course || note.topic}</span>
+              {canEditNote && (
+                <button
+                  onClick={() => setIsEditing(!isEditing)}
+                  className="inline-flex items-center gap-1.5 text-label-xs font-bold text-on-surface-variant hover:text-primary bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1.5 transition-all"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+              )}
+              <span className="text-label-xs text-on-surface-variant truncate">
+                {note.course || note.topic}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Edit Panel */}
-        {isEditing && (
+        {isEditing && canEditNote && (
           <div className="p-6 sm:px-8 border-b border-outline-variant bg-surface-container animate-in fade-in slide-in-from-top-2">
-            <h4 className="text-label-xs font-bold tracking-wider text-on-surface-variant mb-3">Add Video URL</h4>
+            <h4 className="text-label-xs font-bold tracking-wider text-on-surface-variant mb-3">
+              Add Video URL
+            </h4>
             <div className="flex gap-2">
-              <input type="text" value={editVideoUrl} onChange={(e) => setEditVideoUrl(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleEditSave(); } }}
+              <input
+                type="text"
+                value={editVideoUrl}
+                onChange={e => setEditVideoUrl(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleEditSave();
+                  }
+                }}
                 placeholder="https://www.youtube.com/watch?v=..."
                 aria-label="Add Video URL"
                 className="input-field"
               />
-              <button onClick={handleEditSave}
-                className="btn-primary text-label-xs">
+              <button onClick={handleEditSave} className="btn-primary text-label-xs shrink-0">
                 Add Video
               </button>
             </div>
-            {(note?.videoUrls?.length || (note?.videoUrl ? 1 : 0) || 0) > 0 && (
+            {videoError && <p className="text-label-xs text-error mt-2">{videoError}</p>}
+            {safeVideos.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {(note?.videoUrls && note.videoUrls.length > 0 ? note.videoUrls : note?.videoUrl ? [note.videoUrl] : []).map((v, i) => (
-                  <span key={i} className="text-label-xs px-2 py-1 rounded-md bg-surface-container border border-outline-variant text-on-surface-variant truncate max-w-[200px]">
+                {safeVideos.map((v, i) => (
+                  <span
+                    key={v}
+                    className="text-label-xs px-2 py-1 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface-variant truncate max-w-[200px]"
+                  >
                     Video {i + 1}
                   </span>
                 ))}
@@ -234,14 +286,16 @@ export default function NoteViewPage() {
               {note.course || note.topic}
             </span>
             <div className="h-1 w-1 rounded-full bg-outline-variant" />
-            <span className="text-label-xs text-on-surface-variant font-medium">{formatDate(note.date)}</span>
+            <span className="text-label-xs text-on-surface-variant font-medium">
+              {formatDate(note.date) || 'Undated'}
+            </span>
             {note.label && (
               <span className="badge bg-surface-container border border-outline-variant text-on-surface-variant text-label-xs font-bold">
                 {note.label}
               </span>
             )}
           </div>
-          <h1 className="text-headline-3xl sm:text-hero-sm font-bold text-on-surface leading-tight tracking-tight mb-6">
+          <h1 className="text-headline-3xl font-bold text-on-surface leading-tight tracking-tight mb-6">
             {note.title}
           </h1>
           {note.summary && (
@@ -258,44 +312,93 @@ export default function NoteViewPage() {
         {/* Full content */}
         <div className="p-8 sm:p-10">
           <div className="prose max-w-none text-on-surface leading-relaxed text-body-base prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant prose-a:text-primary">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                img: ({ src, alt, ...props }) => {
+                  const resolved =
+                    typeof src === 'string'
+                      ? resolveMarkdownImageUrl(src, note.githubUrl)
+                      : null;
+                  if (!resolved) return null;
+                  return (
+                    <img
+                      {...props}
+                      src={resolved}
+                      alt={alt || 'Note diagram'}
+                      className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
+                    />
+                  );
+                },
+                a: ({ href, children, ...props }) => (
+                  <a
+                    {...props}
+                    href={toSafeHref(href)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {children}
+                  </a>
+                ),
+              }}
+            >
               {bodyContent}
             </ReactMarkdown>
           </div>
 
-          {note.images && note.images.length > 0 && (
+          {extraImages.length > 0 && (
             <div className="mt-8 flex flex-wrap gap-4 border-t border-outline-variant pt-6">
-              {note.images.map((img, i) => (
-                <img key={i} src={img} alt={`Attachment ${i+1}`} className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm" />
+              {extraImages.map((img, i) => (
+                <img
+                  key={i}
+                  src={img}
+                  alt={`Attachment ${i + 1}`}
+                  className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm"
+                />
               ))}
             </div>
           )}
 
           {note.links && note.links.length > 0 && (
             <div className="mt-8 flex flex-wrap gap-3 border-t border-outline-variant pt-6">
-              <h4 className="w-full text-label-xs font-semibold text-on-surface-variant tracking-wider mb-2">Attached Links</h4>
-              {note.links.map((link, i) => (
-                <a key={i} href={link} target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 text-label-sm text-primary hover:text-on-surface bg-surface-container hover:bg-surface-container-high border border-outline-variant rounded-lg px-4 py-2 transition-all">
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Link {note.links!.length > 1 ? i + 1 : ''}
-                </a>
-              ))}
+              <h4 className="w-full text-label-xs font-semibold text-on-surface-variant tracking-wider mb-2">
+                Attached Links
+              </h4>
+              {note.links.map((link, i) => {
+                const safeLink = toSafeHref(link);
+                if (safeLink === '#') return null;
+                return (
+                  <a
+                    key={i}
+                    href={safeLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-label-sm text-primary hover:text-on-surface bg-surface-container hover:bg-surface-container-high border border-outline-variant rounded-lg px-4 py-2 transition-all"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Link {note.links!.length > 1 ? i + 1 : ''}
+                  </a>
+                );
+              })}
             </div>
           )}
 
-          {(note.videoUrl || (note.videoUrls && note.videoUrls.length > 0)) && (
+          {safeVideos.length > 0 && (
             <div className="mt-8 border-t border-outline-variant pt-6">
               <h4 className="text-label-xs font-bold tracking-wider text-on-surface-variant mb-4 flex items-center gap-1.5">
                 <Video className="w-4 h-4 text-secondary" />
-                Video{(note.videoUrls?.length || note.videoUrl ? 1 : 0) > 1 ? 's' : ''} Lesson
+                Video Lesson{safeVideos.length > 1 ? 's' : ''}
               </h4>
               <div className="space-y-4">
-                {(note.videoUrls && note.videoUrls.length > 0 ? note.videoUrls : note.videoUrl ? [note.videoUrl] : []).map((vurl, idx) => (
-                  <div key={idx} className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black">
+                {safeVideos.map((vurl, idx) => (
+                  <div
+                    key={idx}
+                    className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black"
+                  >
                     <iframe
-                      src={normalizeVideoUrl(vurl)}
+                      src={vurl}
                       className="w-full h-full"
+                      sandbox="allow-scripts allow-same-origin allow-presentation"
                       allowFullScreen
                       title={`Video Lesson ${idx + 1}`}
                     />
@@ -305,20 +408,27 @@ export default function NoteViewPage() {
             </div>
           )}
 
-          {/* Completion Action */}
           <div className="mt-10 flex flex-col items-center justify-center p-8 rounded-xl bg-surface-container border border-outline-variant text-center relative overflow-hidden">
             {isCompleted ? (
               <div className="flex flex-col items-center animate-in fade-in zoom-in duration-500">
                 <div className="w-14 h-14 rounded-xl bg-secondary-fixed-dim/30 flex items-center justify-center mb-4 border border-secondary/30">
                   <CheckCircle className="w-7 h-7 text-secondary" />
                 </div>
-                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">Note Mastered!</h3>
-                <p className="text-body-base text-on-surface-variant max-w-xs">Excellent work. This note is now part of your knowledge base.</p>
+                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">
+                  Note Mastered!
+                </h3>
+                <p className="text-body-base text-on-surface-variant max-w-xs">
+                  Excellent work. This note is now part of your knowledge base.
+                </p>
               </div>
             ) : (
               <div className="flex flex-col items-center">
-                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">Finished Reading?</h3>
-                <p className="text-body-base text-on-surface-variant mb-6 max-w-sm">Mark this as completed to update your progress and move towards your goal.</p>
+                <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">
+                  Finished Reading?
+                </h3>
+                <p className="text-body-base text-on-surface-variant mb-6 max-w-sm">
+                  Mark this as completed to update your progress and move towards your goal.
+                </p>
                 <button
                   onClick={handleComplete}
                   className="btn-primary inline-flex items-center gap-2"
@@ -329,41 +439,41 @@ export default function NoteViewPage() {
               </div>
             )}
           </div>
+
+          {(prevNote || nextNote) && (
+            <div className="mt-8 pt-6 border-t border-outline-variant flex items-center justify-between gap-4">
+              {prevNote ? (
+                <button
+                  onClick={goPrev}
+                  className="btn-secondary inline-flex items-center gap-2 text-label-sm"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  Previous Chapter
+                </button>
+              ) : (
+                <div />
+              )}
+              {nextNote && (
+                <button
+                  onClick={goNext}
+                  className="btn-primary inline-flex items-center gap-2 text-label-sm"
+                >
+                  Next Chapter
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Chapter Navigation */}
-      <div className="flex items-center gap-4 mt-6">
-        {prevNote ? (
-          <button
-            onClick={goPrev}
-            className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl text-label-sm font-bold bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high hover:border-outline active:scale-95 transition-all"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Previous Chapter
-          </button>
-        ) : (
-          <div className="flex-1" />
-        )}
-
-        {nextNote ? (
-          <button
-            onClick={goNext}
-            className="flex-[1.5] flex items-center justify-center gap-2 py-3.5 rounded-xl text-label-sm font-bold btn-primary"
-          >
-            Next Chapter
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        ) : (
-          <Link
-            href="/notes"
-            className="flex-[1.5] flex items-center justify-center gap-2 py-3.5 rounded-xl text-label-sm font-bold bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-all"
-          >
-            Back to Library
-            <ChevronRight className="w-4 h-4" />
-          </Link>
-        )}
-      </div>
     </div>
+  );
+}
+
+export default function NoteViewPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <NoteViewContent />
+    </Suspense>
   );
 }

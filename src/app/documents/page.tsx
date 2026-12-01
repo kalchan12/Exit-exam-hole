@@ -1,59 +1,60 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { supabase } from '@/lib/supabaseClient';
-import { Search, FileText, ChevronLeft, ChevronRight, X, Download } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import dynamic from 'next/dynamic';
+import { getDocuments, type StudyDocument } from '@/lib/dataLoader';
+import { formatDate, formatFileSize } from '@/lib/utils';
+import { toSafeHref } from '@/lib/sanitizeUrl';
+import {
+  Search,
+  FileText,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Download,
+  WifiOff,
+  RefreshCw,
+} from 'lucide-react';
 
-interface Document {
-  id: string;
-  title: string;
-  topic: string;
-  major: 'CSE' | 'Software' | 'Both';
-  file_url: string;
-  file_name: string;
-  file_size: number;
-  created_at: string;
-}
+const PdfViewer = dynamic(() => import('@/components/documents/PdfViewer'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex-1 flex items-center justify-center p-12 text-on-surface-variant">
+      Initializing PDF viewer...
+    </div>
+  ),
+});
+
+type DocumentRecord = StudyDocument & { file_name?: string };
 
 export default function DocumentsPage() {
-  const [documents, setDocuments] = useState<Document[]>([]);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('all');
   const [selectedMajor, setSelectedMajor] = useState('all');
-  const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<DocumentRecord | null>(null);
+
+  const loadDocuments = useCallback(async () => {
+    setLoading(true);
+    const res = await getDocuments();
+    setDocuments(res.documents as DocumentRecord[]);
+    setOffline(res.offline);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     loadDocuments();
-  }, []);
-
-  async function loadDocuments() {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('documents')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('Error loading documents:', error);
-      } else {
-        setDocuments(data || []);
-      }
-    } catch (err) {
-      console.error('Failed to load documents:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, [loadDocuments]);
 
   const topics = useMemo(() => {
-    const topicSet = new Set(documents.map((d) => d.topic));
+    const topicSet = new Set(documents.map(d => d.topic));
     return Array.from(topicSet).sort();
   }, [documents]);
 
   const filtered = useMemo(() => {
-    return documents.filter((doc) => {
+    return documents.filter(doc => {
       if (selectedTopic !== 'all' && doc.topic !== selectedTopic) return false;
       if (selectedMajor !== 'all' && doc.major !== selectedMajor && doc.major !== 'Both') return false;
       if (searchQuery) {
@@ -61,32 +62,17 @@ export default function DocumentsPage() {
         return (
           doc.title.toLowerCase().includes(sq) ||
           doc.topic.toLowerCase().includes(sq) ||
-          doc.file_name.toLowerCase().includes(sq)
+          (doc.file_name && doc.file_name.toLowerCase().includes(sq))
         );
       }
       return true;
     });
   }, [documents, selectedTopic, selectedMajor, searchQuery]);
 
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
-
-  // Full-screen PDF viewer
   if (viewingDoc) {
+    const safeDownloadUrl = toSafeHref(viewingDoc.file_url);
     return (
       <div className="fixed inset-0 z-[100] bg-surface flex flex-col animate-in fade-in">
-        {/* Viewer Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-surface border-b border-outline-variant shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -99,20 +85,27 @@ export default function DocumentsPage() {
             <div className="w-px h-6 bg-outline-variant hidden sm:block" />
             <div className="min-w-0">
               <h2 className="text-label-sm font-bold text-on-surface truncate">{viewingDoc.title}</h2>
-              <p className="text-label-xs text-on-surface-variant font-bold tracking-wider truncate">{viewingDoc.topic}</p>
+              <p className="text-label-xs text-on-surface-variant font-bold tracking-wider truncate">
+                {viewingDoc.topic}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={viewingDoc.file_url}
-              download={viewingDoc.file_name}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-primary-container text-on-primary-container hover:brightness-110 transition-all text-label-xs font-bold tracking-wider"
-            >
-              <Download className="w-4 h-4" />
-              <span className="hidden sm:inline">Download</span>
-            </a>
+            {safeDownloadUrl !== '#' && (
+              <a
+                href={safeDownloadUrl}
+                download={viewingDoc.file_name || `${viewingDoc.title}.pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-primary-container text-on-primary-container hover:brightness-110 transition-all text-label-xs font-bold tracking-wider"
+              >
+                <Download className="w-4 h-4" />
+                <span className="hidden sm:inline">Download</span>
+              </a>
+            )}
             <button
               onClick={() => setViewingDoc(null)}
+              aria-label="Close document viewer"
               className="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors"
             >
               <X className="w-5 h-5" />
@@ -120,25 +113,30 @@ export default function DocumentsPage() {
           </div>
         </div>
 
-        {/* PDF Embed */}
-        <div className="flex-1 bg-surface-dim">
-          <iframe
-            src={`${viewingDoc.file_url}#toolbar=1&navpanes=1&scrollbar=1`}
-            className="w-full h-full border-0"
-            title={viewingDoc.title}
-          />
-        </div>
+        <PdfViewer fileUrl={viewingDoc.file_url} title={viewingDoc.title} />
       </div>
     );
   }
 
   return (
     <div className="space-y-6 py-4">
-      <div>
-        <h1 className="text-headline-2xl font-bold text-on-surface">PDF Documents</h1>
-        <p className="text-body-base text-on-surface-variant mt-1">
-          {filtered.length} document{filtered.length !== 1 ? 's' : ''} available
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-headline-2xl font-bold text-on-surface">PDF Documents</h1>
+          <p className="text-body-base text-on-surface-variant mt-1">
+            {filtered.length} document{filtered.length !== 1 ? 's' : ''} available
+          </p>
+        </div>
+        {offline && (
+          <button
+            onClick={loadDocuments}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-tertiary-fixed-dim/20 border border-tertiary/30 text-label-xs font-bold text-on-surface"
+          >
+            <WifiOff className="w-3.5 h-3.5 text-tertiary" />
+            Cloud Storage Paused · Retry
+            <RefreshCw className="w-3.5 h-3.5 text-primary" />
+          </button>
+        )}
       </div>
 
       <div className="card p-4 flex flex-col sm:flex-row flex-wrap gap-3">
@@ -147,24 +145,26 @@ export default function DocumentsPage() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={e => setSearchQuery(e.target.value)}
             className="input-field pl-10"
             placeholder="Search documents..."
           />
         </div>
         <select
           value={selectedTopic}
-          onChange={(e) => setSelectedTopic(e.target.value)}
+          onChange={e => setSelectedTopic(e.target.value)}
           className="input-field w-fit min-w-[140px]"
         >
           <option value="all">All Topics</option>
-          {topics.map((t) => (
-            <option key={t} value={t}>{t}</option>
+          {topics.map(t => (
+            <option key={t} value={t}>
+              {t}
+            </option>
           ))}
         </select>
         <select
           value={selectedMajor}
-          onChange={(e) => setSelectedMajor(e.target.value)}
+          onChange={e => setSelectedMajor(e.target.value)}
           className="input-field w-fit min-w-[130px]"
         >
           <option value="all">All Majors</option>
@@ -175,63 +175,50 @@ export default function DocumentsPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
-          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <div key={i} className="card p-4 flex flex-col min-h-[160px]">
-              <div className="flex items-start gap-3 mb-3">
-                <div className="w-8 h-8 rounded-lg bg-surface-container-highest" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-3 bg-surface-container-highest rounded w-3/4" />
-                  <div className="h-3 bg-surface-container-highest rounded w-1/2" />
-                </div>
-              </div>
-              <div className="mt-auto pt-3 border-t border-outline-variant">
-                <div className="h-3 bg-surface-container-highest rounded w-1/3" />
-              </div>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <div key={i} className="card p-5 h-44 bg-surface-container-high" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card p-12 text-center">
-          <div className="w-16 h-16 rounded-xl bg-surface-container flex items-center justify-center mx-auto mb-4">
-            <FileText className="w-8 h-8 text-on-surface-variant" />
-          </div>
-          <h3 className="text-headline-xl-mobile font-semibold text-on-surface mb-2">No documents found</h3>
-          <p className="text-on-surface-variant">Try adjusting your filters or check back later.</p>
+        <div className="card p-12 text-center space-y-3">
+          <div className="text-4xl mb-2">📄</div>
+          <h3 className="text-headline-xl-mobile font-semibold text-on-surface">
+            {offline ? 'Cloud Documents Unavailable Offline' : 'No Documents Found'}
+          </h3>
+          <p className="text-on-surface-variant max-w-md mx-auto">
+            {offline
+              ? 'PDF documents are hosted in Supabase Storage, which is currently paused or offline. You can still study Notes, Learning Bytes, and Practice Questions locally.'
+              : 'Try adjusting your search or filter settings.'}
+          </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {filtered.map((doc) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map(doc => (
             <button
               key={doc.id}
               onClick={() => setViewingDoc(doc)}
-              className="card p-5 text-left flex flex-col min-h-[160px] group transition-all"
+              className="card p-5 text-left hover:border-primary-fixed-dim transition-all group flex flex-col justify-between min-h-[160px]"
             >
-              <div className="mb-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/15 to-primary-container/25 flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <FileText className="w-5 h-5 text-primary" />
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2">
+                    {doc.title}
+                  </h3>
+                  <p className="text-label-xs text-on-surface-variant mt-1">{doc.topic}</p>
                 </div>
               </div>
-              <h3 className="text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2 leading-snug mb-1">
-                {doc.title}
-              </h3>
-              <p className="text-label-sm text-on-surface-variant line-clamp-1">{doc.topic}</p>
 
-              <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between text-label-sm font-bold tracking-wider text-on-surface-variant">
-                <div className="flex items-center gap-2">
-                  <span>{formatFileSize(doc.file_size)}</span>
-                  <span className="text-on-surface-variant/30">·</span>
-                  <span>{formatDate(doc.created_at)}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-md bg-surface-container text-on-surface-variant font-medium">
-                    {doc.major || 'Both'}
-                  </span>
-                  <span className="text-primary opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5">
-                    Open
-                    <ChevronRight className="w-3 h-3" />
-                  </span>
-                </div>
+              <div className="mt-4 pt-3 border-t border-outline-variant flex items-center justify-between text-label-xs text-on-surface-variant">
+                <span>
+                  {formatFileSize(doc.file_size)} · {formatDate(doc.created_at)}
+                </span>
+                <span className="text-primary font-bold inline-flex items-center gap-0.5 group-hover:translate-x-1 transition-transform">
+                  Open <ChevronRight className="w-3.5 h-3.5" />
+                </span>
               </div>
             </button>
           ))}

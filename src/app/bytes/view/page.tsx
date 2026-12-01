@@ -1,17 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Link from 'next/link';
 import { getBytes, getQuestions, type Byte, type Question } from '@/lib/dataLoader';
-import { fetchGitHubNote } from '@/lib/githubFetcher';
-import { getProgress, recordByteCompleted, syncProgressToRemote } from '@/lib/progressManager';
+import { fetchGitHubByte } from '@/lib/githubFetcher';
+import {
+  getProgress,
+  recordByteCompleted,
+  recordAnswer,
+  syncProgressToRemote,
+} from '@/lib/progressManager';
+import { updateTopicAccuracy } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
+import { formatDate } from '@/lib/utils';
+import {
+  normalizeYouTubeEmbedUrl,
+  resolveMarkdownImageUrl,
+  toSafeHref,
+  toSafeImageUrl,
+} from '@/lib/sanitizeUrl';
+import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ChevronLeft, ChevronRight, CheckCircle, HelpCircle, Check, X } from 'lucide-react';
 
-export default function ByteViewPage() {
+function ByteViewContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get('id');
   const router = useRouter();
@@ -26,7 +40,10 @@ export default function ByteViewPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!id) { setLoading(false); return; }
+    if (!id) {
+      setLoading(false);
+      return;
+    }
     async function loadData() {
       const bytes = await getBytes();
       const sorted = [...bytes].sort((a, b) => {
@@ -35,21 +52,21 @@ export default function ByteViewPage() {
         return dateB - dateA;
       });
       setAllBytes(sorted);
-      let current = sorted.find((b) => b.id === id);
-      
+      let current = sorted.find(b => b.id === id);
+
       if (current && !current.content && current.githubUrl) {
-         try {
-            const fresh = await fetchGitHubNote(current.githubUrl, current.topic);
-            current = { ...current, content: fresh.body || '' };
-         } catch (e) {
-            console.error('Failed to auto-fetch GitHub byte:', e);
-         }
+        try {
+          const fresh = await fetchGitHubByte(current.githubUrl, current.topic);
+          current = { ...current, content: fresh.content || '', images: fresh.images };
+        } catch (e) {
+          console.error('Failed to auto-fetch GitHub byte:', e);
+        }
       }
 
       setByte(current || null);
       if (id) {
         const state = getProgress();
-        setIsCompleted(!!state.completedBytes?.[id]);
+        setIsCompleted(Boolean(state.completedBytes?.[id]));
       }
       if (current && current.relatedQuestionIds && current.relatedQuestionIds.length > 0) {
         const allQuestions = await getQuestions();
@@ -81,13 +98,32 @@ export default function ByteViewPage() {
     );
   }
 
-  const currentIndex = allBytes.findIndex((b) => b.id === id);
+  const currentIndex = allBytes.findIndex(b => b.id === id);
   const prevByte = currentIndex > 0 ? allBytes[currentIndex - 1] : null;
   const nextByte = currentIndex < allBytes.length - 1 ? allBytes[currentIndex + 1] : null;
 
+  const rawVideos =
+    byte.videoUrls && byte.videoUrls.length > 0
+      ? byte.videoUrls
+      : byte.videoUrl
+        ? [byte.videoUrl]
+        : [];
+  const safeVideos = rawVideos
+    .map(v => normalizeYouTubeEmbedUrl(v))
+    .filter((v): v is string => Boolean(v));
+  const extraImages = (byte.images || [])
+    .filter(img => !byte.content.includes(img))
+    .map(img => toSafeImageUrl(img))
+    .filter((img): img is string => Boolean(img));
+
   return (
     <div className="max-w-7xl mx-auto pb-20 py-4">
-      <Link href="/bytes" className="inline-flex items-center gap-2 text-label-sm text-on-surface-variant hover:text-primary transition-colors mb-6">
+      <Link
+        href={`/bytes?subject=${encodeURIComponent(byte.topic)}${
+          byte.sub_topic ? `&sub=${encodeURIComponent(byte.sub_topic)}` : ''
+        }`}
+        className="inline-flex items-center gap-2 text-label-sm text-on-surface-variant hover:text-primary transition-colors mb-6"
+      >
         <ChevronLeft className="w-4 h-4" />
         Back to Learning Bytes
       </Link>
@@ -96,16 +132,24 @@ export default function ByteViewPage() {
         {/* Header */}
         <div className="relative bg-surface-container p-8 sm:p-10 border-b border-outline-variant">
           <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
-            <svg className="w-48 h-48 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
+            <svg
+              className="w-48 h-48 text-primary"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1}
+            >
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
           </div>
           <div className="relative z-10">
             <div className="flex flex-wrap items-center gap-3 mb-4">
-               <span className="badge-source text-label-xs font-bold tracking-wider">
-                 {byte.topic}
-               </span>
-               <span className="text-label-xs text-on-surface-variant">{byte.date ? new Date(byte.date).toLocaleDateString() : 'Unknown Date'}</span>
+              <span className="badge-source text-label-xs font-bold tracking-wider">
+                {byte.topic}
+              </span>
+              <span className="text-label-xs text-on-surface-variant">
+                {formatDate(byte.date) || 'Undated'}
+              </span>
             </div>
             <h1 className="text-headline-2xl sm:text-headline-3xl font-bold text-on-surface leading-tight">
               {byte.title}
@@ -116,41 +160,66 @@ export default function ByteViewPage() {
         {/* Text Content */}
         <div className="p-8 sm:p-10">
           <div className="prose max-w-none text-on-surface leading-relaxed prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant prose-a:text-primary">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                img: ({ src, alt, ...props }) => {
+                  const resolved =
+                    typeof src === 'string'
+                      ? resolveMarkdownImageUrl(src, byte.githubUrl)
+                      : null;
+                  if (!resolved) return null;
+                  return (
+                    <img
+                      {...props}
+                      src={resolved}
+                      alt={alt || 'Byte diagram'}
+                      className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
+                    />
+                  );
+                },
+                a: ({ href, children, ...props }) => (
+                  <a
+                    {...props}
+                    href={toSafeHref(href)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {children}
+                  </a>
+                ),
+              }}
+            >
               {byte.content}
             </ReactMarkdown>
           </div>
 
           {/* Media */}
-          {(byte.images?.length || byte.videoUrl || (byte.videoUrls && byte.videoUrls.length > 0)) && (
+          {(safeVideos.length > 0 || extraImages.length > 0) && (
             <div className="my-8 space-y-6">
-              {byte.videoUrls && byte.videoUrls.length > 0 ? (
-                byte.videoUrls.map((url, idx) => (
-                  <div key={idx} className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black">
-                    <iframe
-                      src={url.replace("watch?v=", "embed/")}
-                      className="w-full h-full"
-                      allowFullScreen
-                      title={`Video Embed ${idx + 1}`}
-                    />
-                  </div>
-                ))
-              ) : (
-                byte.videoUrl && (
-                  <div className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black">
-                    <iframe
-                      src={byte.videoUrl.replace("watch?v=", "embed/")}
-                      className="w-full h-full"
-                      allowFullScreen
-                      title="Video Embed"
-                    />
-                  </div>
-                )
-              )}
-              {byte.images && byte.images.length > 0 && (
+              {safeVideos.map((url, idx) => (
+                <div
+                  key={idx}
+                  className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black"
+                >
+                  <iframe
+                    src={url}
+                    className="w-full h-full"
+                    sandbox="allow-scripts allow-same-origin allow-presentation"
+                    allowFullScreen
+                    title={`Video Embed ${idx + 1}`}
+                  />
+                </div>
+              ))}
+              {extraImages.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {byte.images.map((img, i) => (
-                    <img key={i} src={img} alt={`Media ${i+1}`} className="rounded-xl border border-outline-variant w-full object-cover shadow-sm" />
+                  {extraImages.map((img, i) => (
+                    <img
+                      key={i}
+                      src={img}
+                      alt={`Media ${i + 1}`}
+                      className="rounded-xl border border-outline-variant w-full object-cover shadow-sm"
+                    />
                   ))}
                 </div>
               )}
@@ -171,39 +240,70 @@ export default function ByteViewPage() {
                   const isCorrect = selectedAnswers[q.id] === q.answer;
                   return (
                     <div key={q.id} className="card p-5">
-                      <p className="text-body-base text-on-surface font-medium mb-4">
-                        {qIndex + 1}. {q.question}
-                      </p>
+                      <div className="text-body-base text-on-surface font-medium mb-4 prose prose-sm max-w-none prose-p:text-on-surface">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {`${qIndex + 1}. ${q.question}`}
+                        </ReactMarkdown>
+                      </div>
                       <div className="space-y-3">
                         {q.options.map((option, oIndex) => {
                           const isSelected = selectedAnswers[q.id] === option;
                           const isSuccess = isAnswered && option === q.answer;
                           const isFail = isAnswered && isSelected && !isCorrect;
-                          let containerClass = "w-full text-left px-4 py-3 rounded-lg border transition-all duration-200 flex items-center justify-between ";
-                          if (!isAnswered)
-                            containerClass += "border-outline-variant hover:border-primary-fixed-dim hover:bg-surface-container-high bg-surface-container-lowest text-on-surface";
-                          else if (isSuccess)
-                            containerClass += "border-secondary bg-secondary-fixed-dim/10 text-secondary font-medium";
-                          else if (isFail)
-                            containerClass += "border-error bg-error-container/20 text-error";
-                          else
-                            containerClass += "border-outline-variant opacity-50 bg-surface-container text-on-surface-variant";
+                          let containerClass =
+                            'w-full text-left px-4 py-3 rounded-lg border transition-all duration-200 flex items-center justify-between ';
+                          if (!isAnswered) {
+                            containerClass +=
+                              'border-outline-variant hover:border-primary-fixed-dim hover:bg-surface-container-high bg-surface-container-lowest text-on-surface';
+                          } else if (isSuccess) {
+                            containerClass +=
+                              'border-secondary bg-secondary-fixed-dim/10 text-secondary font-medium';
+                          } else if (isFail) {
+                            containerClass +=
+                              'border-error bg-error-container/20 text-error';
+                          } else {
+                            containerClass +=
+                              'border-outline-variant opacity-50 bg-surface-container text-on-surface-variant';
+                          }
                           return (
-                            <button key={oIndex} disabled={isAnswered}
-                              onClick={() => setSelectedAnswers(prev => ({ ...prev, [q.id]: option }))}
+                            <button
+                              key={oIndex}
+                              disabled={isAnswered}
+                              onClick={() => {
+                                setSelectedAnswers(prev => ({ ...prev, [q.id]: option }));
+                                const right = option === q.answer;
+                                recordAnswer(q.id, right, q.topic);
+                                updateTopicAccuracy(q.topic, right);
+                                if (user) syncProgressToRemote(user.id);
+                              }}
                               className={containerClass}
                             >
-                              <span>{String.fromCharCode(65 + oIndex)}. {option}</span>
-                              {isSuccess && <Check className="w-5 h-5 text-secondary" />}
-                              {isFail && <X className="w-5 h-5 text-error" />}
+                              <span>
+                                {String.fromCharCode(65 + oIndex)}.{' '}
+                                {option.replace(/^[A-Z]\)\s?/, '')}
+                              </span>
+                              {isSuccess && <Check className="w-5 h-5 text-secondary shrink-0" />}
+                              {isFail && <X className="w-5 h-5 text-error shrink-0" />}
                             </button>
                           );
                         })}
                       </div>
                       {isAnswered && (
-                        <div className={`mt-4 p-4 rounded-lg text-label-sm ${isCorrect ? 'bg-secondary-fixed-dim/10 text-secondary' : 'bg-error-container/20 text-error'}`}>
-                          <strong className="block mb-1">{isCorrect ? 'Correct!' : 'Incorrect.'}</strong>
-                          {q.explanation}
+                        <div
+                          className={`mt-4 p-4 rounded-lg text-label-sm ${
+                            isCorrect
+                              ? 'bg-secondary-fixed-dim/10 text-secondary'
+                              : 'bg-error-container/20 text-error'
+                          }`}
+                        >
+                          <strong className="block mb-1">
+                            {isCorrect ? 'Correct!' : 'Incorrect.'}
+                          </strong>
+                          <div className="prose prose-sm max-w-none">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                              {q.explanation}
+                            </ReactMarkdown>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -222,16 +322,24 @@ export default function ByteViewPage() {
             <div className="w-14 h-14 rounded-xl bg-secondary-fixed-dim/30 flex items-center justify-center mb-4 border border-secondary/30">
               <CheckCircle className="w-7 h-7 text-secondary" />
             </div>
-            <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">Byte Mastered!</h3>
-            <p className="text-body-base text-on-surface-variant max-w-xs">Great work! +5 XP earned for completing this byte.</p>
+            <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">
+              Byte Mastered!
+            </h3>
+            <p className="text-body-base text-on-surface-variant max-w-xs">
+              Great work! +5 XP earned for completing this byte.
+            </p>
           </div>
         ) : (
           <div className="flex flex-col items-center">
-            <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">Finished Reading?</h3>
-            <p className="text-body-base text-on-surface-variant mb-6 max-w-sm">Mark this byte as completed to earn XP and grow your streak.</p>
+            <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2">
+              Finished Reading?
+            </h3>
+            <p className="text-body-base text-on-surface-variant mb-6 max-w-sm">
+              Mark this byte completed to earn +5 XP and track your mastery.
+            </p>
             <button
               onClick={() => {
-                if (!id || isCompleted) return;
+                if (!id) return;
                 recordByteCompleted(id);
                 setIsCompleted(true);
                 if (user) syncProgressToRemote(user.id);
@@ -245,27 +353,38 @@ export default function ByteViewPage() {
         )}
       </div>
 
-      {/* Navigation Footer */}
-      <div className="flex items-center justify-between mt-6">
-        {prevByte ? (
-          <Link href={`/bytes/view?id=${prevByte.id}`} className="group flex-1 max-w-[48%] card p-4 hover:border-primary-fixed-dim transition-all">
-            <div className="text-label-xs text-on-surface-variant mb-2 tracking-wider">Previous Byte</div>
-            <div className="flex items-center gap-2">
-              <ChevronLeft className="w-5 h-5 text-primary shrink-0" />
-              <span className="text-label-sm text-on-surface font-medium truncate group-hover:text-primary transition-colors">{prevByte.title}</span>
-            </div>
-          </Link>
-        ) : <div className="flex-1 max-w-[48%]" />}
-        {nextByte ? (
-          <Link href={`/bytes/view?id=${nextByte.id}`} className="group flex-1 max-w-[48%] card p-4 hover:border-primary-fixed-dim transition-all text-right">
-            <div className="text-label-xs text-on-surface-variant mb-2 tracking-wider">Next Byte</div>
-            <div className="flex items-center gap-2 justify-end">
-              <span className="text-label-sm text-on-surface font-medium truncate group-hover:text-primary transition-colors">{nextByte.title}</span>
-              <ChevronRight className="w-5 h-5 text-primary shrink-0" />
-            </div>
-          </Link>
-        ) : <div className="flex-1 max-w-[48%]" />}
-      </div>
+      {(prevByte || nextByte) && (
+        <div className="mt-6 flex items-center justify-between gap-4">
+          {prevByte ? (
+            <button
+              onClick={() => router.push(`/bytes/view?id=${encodeURIComponent(prevByte.id)}`)}
+              className="btn-secondary inline-flex items-center gap-2 text-label-sm"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              Previous Byte
+            </button>
+          ) : (
+            <div />
+          )}
+          {nextByte && (
+            <button
+              onClick={() => router.push(`/bytes/view?id=${encodeURIComponent(nextByte.id)}`)}
+              className="btn-primary inline-flex items-center gap-2 text-label-sm"
+            >
+              Next Byte
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function ByteViewPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <ByteViewContent />
+    </Suspense>
   );
 }
