@@ -40,11 +40,25 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  base_username text;
+  candidate_username text;
 begin
+  base_username := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'username'), ''),
+    nullif(split_part(new.email, '@', 1), ''),
+    'student'
+  );
+  candidate_username := base_username;
+
+  if exists (select 1 from public.profiles where username = candidate_username) then
+    candidate_username := base_username || '_' || substr(replace(new.id::text, '-', ''), 1, 6);
+  end if;
+
   insert into public.profiles (id, username, full_name, email, major, gender, avatar_url, role)
   values (
     new.id,
-    coalesce(nullif(trim(new.raw_user_meta_data->>'username'), ''), split_part(new.email, '@', 1)),
+    candidate_username,
     coalesce(new.raw_user_meta_data->>'full_name', ''),
     new.email,
     coalesce(nullif(trim(new.raw_user_meta_data->>'major'), ''), 'Computer Science'),
@@ -175,6 +189,7 @@ create table if not exists public.documents (
   topic text not null,
   major text not null default 'Both',
   file_url text not null,
+  file_name text,
   storage_path text,
   file_size bigint not null default 0,
   uploaded_by uuid references auth.users(id) on delete set null,
@@ -270,12 +285,27 @@ create policy "Admins manage documents"
   using (public.current_user_role() = 'admin')
   with check (public.current_user_role() = 'admin');
 
--- User progress: owner full access (plus active count view/policy if needed)
+-- User progress: owner full access
 drop policy if exists "Users manage own progress" on public.user_progress;
 create policy "Users manage own progress"
   on public.user_progress for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Aggregate active learner count RPC (never leaks per-user rows)
+create or replace function public.get_active_learners_count()
+returns integer
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select count(*)::integer
+  from public.user_progress
+  where updated_at >= now() - interval '5 minutes';
+$$;
+
+grant execute on function public.get_active_learners_count() to anon, authenticated;
 
 -- ============================================================================
 -- Storage Buckets & Policies
@@ -296,7 +326,34 @@ create policy "Public read avatars"
 drop policy if exists "Authenticated users upload own avatars" on storage.objects;
 create policy "Authenticated users upload own avatars"
   on storage.objects for insert
-  with check (bucket_id = 'avatars' and auth.role() = 'authenticated');
+  with check (
+    bucket_id = 'avatars'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Authenticated users update own avatars" on storage.objects;
+create policy "Authenticated users update own avatars"
+  on storage.objects for update
+  using (
+    bucket_id = 'avatars'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Authenticated users delete own avatars" on storage.objects;
+create policy "Authenticated users delete own avatars"
+  on storage.objects for delete
+  using (
+    bucket_id = 'avatars'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
 
 drop policy if exists "Public read documents bucket" on storage.objects;
 create policy "Public read documents bucket"
