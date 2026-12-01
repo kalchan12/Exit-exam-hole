@@ -1,8 +1,8 @@
 # STATE.md — Engineering & Reinnovation State
 
 **Last Updated:** 2026-12-01  
-**Active Phase:** Phase 0 — Git SSH, Toolchain Repair & Governance Docs  
-**Backend Status:** Supabase free-tier instance is currently **paused/frozen**; offline/local verification mode is active.
+**Active Phase:** Complete (Phases 0–5 Finished)  
+**Backend Status:** Supabase free-tier instance is currently **paused/frozen**; offline-first mode and static fallbacks (`public/data/questions.json`, `notes.json`, `bytes.json`, `courses.json`) are active and verified.
 
 ---
 
@@ -10,23 +10,17 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| Phase 0 | Git SSH switch, Bun/ESLint/Next 16 tooling fixes, `README`/`.env.example`, AI governance docs | **In Progress** |
-| Phase 1 | Canonical `supabase/schema.sql`, server-side RBAC, Server Action & API auth, AuthProvider/upload/URL hardening | Pending |
-| Phase 2 | Clean `Exit exam Questions/`, seed `public/data/questions.json`, offline-first `dataLoader`, progress/sync/gamification fixes | Pending |
-| Phase 3 | Hydration/theme fixes, Exam timeout/review fix, `/questions` practice trainer, Dashboard/analytics unification, Notes/Bytes/PDF upgrades | Pending |
-| Phase 4 | Admin CSS/token repair, shared admin primitives, per-page CRUD & bulk-import overhaul | Pending |
-| Phase 5 | Unit/integration test suite, full `typecheck`/`lint`/`test`/`build` pass | Pending |
+| Phase 0 | Git SSH switch, Bun/ESLint/Next 16 tooling fixes, `README`/`.env.example`, AI governance docs | **Done** |
+| Phase 1 | Canonical `supabase/schema.sql`, `@supabase/ssr` + `src/proxy.ts` + server-side RBAC, Server Action & API auth, AuthProvider/upload/URL hardening | **Done** |
+| Phase 2 | Clean `Exit exam Questions/` (500 questions, zero ID collisions/mismatches, deduplicated assets), seed `public/data/`, offline-first `dataLoader`, progress/sync/gamification fixes | **Done** |
+| Phase 3 | Hydration/theme fixes (`ThemeProvider`, `next/font`), Exam timeout/review fix + session persistence + Daily Challenge, `/questions` Practice Trainer, unified `/progress` analytics, real Dashboard widgets, upgraded Notes/Bytes/`react-pdf` Documents | **Done** |
+| Phase 4 | Admin design-token unification, shared `AdminPageHeader`, per-page CRUD & server-side batch bulk import | **Done** |
+| Phase 5 | Automated unit/integration test suite (`bun test`), full `typecheck`, `eslint`, and `next build` verification | **Done** |
 
-## 2. Known Baseline Issues (To Be Resolved Across Phases 1–4)
+## 2. Notes for Resuming Live Supabase
 
-- **Security:** `src/app/admin/actions.ts` and `src/app/api/import-exams/route.ts` lack server-side auth; `src/lib/rbac.ts` uses hardcoded username `'psycho'`.
-- **Paused Supabase:** `getQuestions()` currently has no static JSON fallback (`public/data/questions.json` is `[]`), and `getSession()` / `getRemoteProgress()` lack paused-DB timeouts & error differentiation.
-- **Build/Hydration:** `notes/view` & `bytes/view` call `useSearchParams()` without `<Suspense>`; `ThemeProvider` unmounts context on mount; `layout.tsx` inline script checks wrong `localStorage` key.
-- **Exam & Gamification:** Timeout + clicking Review Answers loops `handleFinish()`; Day-1 streak starts at `0`; `updateTopicAccuracy` uses global answered count; `completedNotes`/`completedBytes` are omitted from remote sync.
-- **Admin UI:** Undefined utility classes (`glass-card`, `modern-input`, `modern-textarea`) break admin inputs/cards; `admin/bulk-import` targets `~/exams` with a schema incompatible with `Exit exam Questions/`.
-
-## 3. Last Verified Checks
-
-- Git remote `origin`: switched to `git@github.com:kalchan12/Exit-exam-hole.git` (SSH auth verified).
-- Dependencies: `bun install` running/pending verification.
-- `typecheck` / `lint` / `build` / `test`: pending Phase 0 tooling fixes.
+When you unpause your Supabase project:
+1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_KEY`.
+2. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor to provision tables, triggers, RPC (`get_email_by_username`), RLS policies, and storage buckets.
+3. Promote your admin account in SQL (`update public.profiles set role = 'admin' where username = '...';`).
+4. Optionally seed questions into Supabase using `/admin/bulk-import` (which reads `./Exit exam Questions` via `/api/import-exams`).
