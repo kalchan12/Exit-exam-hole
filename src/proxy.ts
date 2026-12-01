@@ -3,7 +3,7 @@ import { createServerClient } from '@supabase/ssr';
 import { isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import { isAdmin } from '@/lib/rbac';
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const isAdminRoute = request.nextUrl.pathname.startsWith('/admin');
