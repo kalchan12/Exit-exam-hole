@@ -2,6 +2,7 @@
 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { normalizeYouTubeEmbedUrl, toSafeHref, toSafeImageUrl } from '@/lib/sanitizeUrl';
 
 interface BytePreviewData {
   topic?: string;
@@ -21,81 +22,115 @@ interface BytePreviewProps {
   onPublish: () => void;
 }
 
-export default function BytePreview({ previewData, isFetching, onEdit, onPublish }: BytePreviewProps) {
+export default function BytePreview({
+  previewData,
+  isFetching,
+  onEdit,
+  onPublish,
+}: BytePreviewProps) {
+  const rawVideos =
+    previewData.videoUrls && previewData.videoUrls.length > 0
+      ? previewData.videoUrls
+      : previewData.videoUrl
+        ? [previewData.videoUrl]
+        : [];
+  const safeVideos = rawVideos
+    .map(v => normalizeYouTubeEmbedUrl(v))
+    .filter((v): v is string => Boolean(v));
+  const extraImages = (previewData.images || [])
+    .filter(img => !(previewData.content || '').includes(img))
+    .map(img => toSafeImageUrl(img))
+    .filter((img): img is string => Boolean(img));
+
   return (
     <div className="space-y-6 animate-in fade-in zoom-in-95 duration-300">
-      <div className="glass-card p-6 border-white/5 bg-black/40 flex items-center justify-between">
+      <div className="card p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="text-white font-bold text-sm uppercase tracking-wider">Inspect Lesson Rendition</h3>
-          <p className="text-gray-500 text-xs uppercase font-semibold">Review this exact render to see how it will display to exit exam candidates.</p>
+          <h3 className="text-on-surface font-bold text-headline-xl-mobile">
+            Inspect Lesson Preview
+          </h3>
+          <p className="text-on-surface-variant text-label-sm">
+            Review how this learning byte will render for students.
+          </p>
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="px-4 py-2 text-xs font-black uppercase tracking-wider text-gray-400 hover:text-white border border-white/10 rounded-xl transition-all"
-          >
-            Edit Fields
-          </button>
-        </div>
+        <button type="button" onClick={onEdit} className="btn-secondary text-label-xs">
+          Edit Fields
+        </button>
       </div>
 
-      <div className="bg-[#0a0b1e] border border-white/5 rounded-2xl overflow-hidden shadow-2xl">
-        <div className="relative bg-gradient-to-r from-[#11132f] to-[#0a0c20] p-8 border-b border-white/5">
-          <div className="flex flex-wrap items-center gap-3 mb-4">
-            <span className="text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md border text-accent-purple-glow border-accent-purple/30 bg-accent-purple/10">
-              {previewData.topic}
+      <div className="card overflow-hidden">
+        <div className="bg-surface-container p-8 border-b border-outline-variant">
+          <div className="flex flex-wrap items-center gap-2.5 mb-4">
+            <span className="badge-source">{previewData.topic}</span>
+            {previewData.sub_topic && (
+              <span className="badge bg-surface-container-highest text-on-surface-variant">
+                {previewData.sub_topic}
+              </span>
+            )}
+            <span className="badge bg-secondary-container text-on-secondary-container">
+              {previewData.major || 'Both'}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md border text-amber-400/80 border-amber-500/20 bg-amber-500/10">
-              {previewData.sub_topic}
-            </span>
-            <span className="text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md border text-indigo-400/80 border-indigo-500/20 bg-indigo-500/10">
-              {previewData.major || 'Both Majors'}
-            </span>
-            <span className="text-gray-500 text-xs ml-auto">Previewing Render</span>
+            <span className="text-on-surface-variant text-label-xs ml-auto">Preview</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight uppercase italic tracking-tighter">
+          <h1 className="text-headline-2xl font-bold text-on-surface leading-tight">
             {previewData.title}
           </h1>
         </div>
 
         <div className="p-8 space-y-6">
-          {previewData.videoUrls && previewData.videoUrls.length > 0 ? (
-            previewData.videoUrls.map((url, index) => (
-              <div key={index} className="aspect-video rounded-xl overflow-hidden shadow-lg border border-white/5 bg-black/60 max-w-2xl mx-auto mb-4">
-                <iframe
-                  src={url}
-                  className="w-full h-full"
-                  allowFullScreen
-                  title={`Video Preview ${index + 1}`}
-                />
-              </div>
-            ))
-          ) : (
-            previewData.videoUrl && (
-              <div className="aspect-video rounded-xl overflow-hidden shadow-lg border border-white/5 bg-black/60 max-w-2xl mx-auto">
-                <iframe
-                  src={previewData.videoUrl}
-                  className="w-full h-full"
-                  allowFullScreen
-                  title="Video Preview"
-                />
-              </div>
-            )
-          )}
+          {safeVideos.map((url, index) => (
+            <div
+              key={index}
+              className="aspect-video rounded-xl overflow-hidden shadow-sm border border-outline-variant bg-black max-w-2xl mx-auto"
+            >
+              <iframe
+                src={url}
+                className="w-full h-full"
+                sandbox="allow-scripts allow-same-origin allow-presentation"
+                allowFullScreen
+                title={`Video Preview ${index + 1}`}
+              />
+            </div>
+          ))}
 
-          <div className="prose prose-invert prose-purple max-w-none text-gray-300 leading-relaxed">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          <div className="prose max-w-none text-on-surface leading-relaxed prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                img: ({ src, alt, ...props }) => {
+                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                  if (!safeSrc) return null;
+                  return (
+                    <img
+                      {...props}
+                      src={safeSrc}
+                      alt={alt || 'Preview diagram'}
+                      className="rounded-xl border border-outline-variant max-h-96 object-contain"
+                    />
+                  );
+                },
+                a: ({ href, children, ...props }) => (
+                  <a {...props} href={toSafeHref(href)} target="_blank" rel="noopener noreferrer">
+                    {children}
+                  </a>
+                ),
+              }}
+            >
               {previewData.content || ''}
             </ReactMarkdown>
           </div>
 
-          {previewData.images && previewData.images.length > 0 && (
+          {extraImages.length > 0 && (
             <div className="mt-8 space-y-4">
-              <span className="text-[10px] uppercase font-black tracking-widest text-gray-500 block">Extracted Media Assets:</span>
+              <span className="label-text">Extracted Media Assets</span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {previewData.images.map((img, i) => (
-                  <img key={i} src={img} alt={`Asset ${i + 1}`} className="rounded-xl border border-white/5 w-full object-cover shadow-lg bg-black/40" />
+                {extraImages.map((img, i) => (
+                  <img
+                    key={i}
+                    src={img}
+                    alt={`Asset ${i + 1}`}
+                    className="rounded-xl border border-outline-variant w-full object-cover shadow-sm"
+                  />
                 ))}
               </div>
             </div>
@@ -104,20 +139,11 @@ export default function BytePreview({ previewData, isFetching, onEdit, onPublish
       </div>
 
       <div className="flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="px-6 py-3 rounded-xl border border-white/10 hover:border-white/30 text-gray-400 hover:text-white text-xs font-black uppercase tracking-wider transition-all"
-        >
+        <button type="button" onClick={onEdit} className="btn-secondary">
           Edit Details
         </button>
-        <button
-          type="button"
-          onClick={onPublish}
-          disabled={isFetching}
-          className="btn-primary px-8 py-3 text-xs font-black uppercase italic tracking-widest shadow-xl shadow-purple-500/25"
-        >
-          {isFetching ? 'Synchronizing DB...' : 'Publish Byte to Matrix'}
+        <button type="button" onClick={onPublish} disabled={isFetching} className="btn-primary">
+          {isFetching ? 'Saving...' : 'Publish Byte'}
         </button>
       </div>
     </div>

@@ -18,20 +18,23 @@ export default function VideoUrlManager({
   onRemove,
 }: VideoUrlManagerProps) {
   return (
-    <div className="space-y-3 pt-4 border-t border-white/5 animate-in fade-in">
-      <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">
+    <div className="space-y-3 pt-4 border-t border-outline-variant animate-in fade-in">
+      <label className="label-text">
         {sourceType === 'video' ? 'Video Links (At least one required) *' : 'Video Links (Optional)'}
       </label>
 
       {videoUrls.length > 0 && (
-        <div className="space-y-2 bg-black/20 p-3 rounded-xl border border-white/5 max-h-48 overflow-y-auto">
+        <div className="space-y-2 bg-surface-container p-3 rounded-xl border border-outline-variant max-h-48 overflow-y-auto">
           {videoUrls.map((url, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-3 text-xs bg-black/40 px-3 py-2 rounded-lg border border-white/5">
-              <span className="text-gray-300 font-mono truncate flex-1">{url}</span>
+            <div
+              key={idx}
+              className="flex items-center justify-between gap-3 text-label-xs bg-surface-container-lowest px-3 py-2 rounded-lg border border-outline-variant"
+            >
+              <span className="text-on-surface font-mono truncate flex-1">{url}</span>
               <button
                 type="button"
                 onClick={() => onRemove(idx)}
-                className="text-red-400 hover:text-red-300 font-bold px-1.5 py-0.5 rounded hover:bg-red-500/10 transition-all text-[10px] uppercase tracking-wider"
+                className="text-error hover:underline font-bold px-1.5 py-0.5 rounded text-label-xs"
               >
                 Remove
               </button>
@@ -44,25 +47,25 @@ export default function VideoUrlManager({
         <input
           type="text"
           value={newVideoUrl}
-          onChange={(e) => onNewVideoUrlChange(e.target.value)}
-          onKeyDown={(e) => {
+          onChange={e => onNewVideoUrlChange(e.target.value)}
+          onKeyDown={e => {
             if (e.key === 'Enter') {
               e.preventDefault();
               onAdd();
             }
           }}
           placeholder="https://www.youtube.com/watch?v=..."
-          className="modern-input flex-1 text-xs"
+          className="input-field flex-1 text-label-sm"
         />
         <button
           type="button"
           onClick={onAdd}
-          className="px-4 py-2 bg-accent-purple/20 text-accent-purple hover:bg-accent-purple hover:text-white rounded-xl border border-accent-purple/30 text-xs font-black uppercase tracking-wider transition-all"
+          className="btn-secondary text-label-xs shrink-0"
         >
           Add Video
         </button>
       </div>
-      <p className="text-[9px] text-gray-500 uppercase font-semibold">
+      <p className="text-label-xs text-on-surface-variant">
         Supports YouTube links. Press &quot;Add Video&quot; or Enter to add.
       </p>
     </div>

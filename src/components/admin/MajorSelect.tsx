@@ -1,22 +1,22 @@
 'use client';
 
-type Major = 'CSE' | 'Software' | 'Both';
+export type AdminMajor = 'CSE' | 'Software' | 'Both';
 
 interface MajorSelectProps {
-  value: Major;
-  onChange: (value: Major) => void;
+  value: AdminMajor;
+  onChange: (value: AdminMajor) => void;
 }
 
 export default function MajorSelect({ value, onChange }: MajorSelectProps) {
   return (
     <div className="space-y-1 flex-1 w-full">
-      <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">Major Focus</label>
+      <label className="label-text">Major Focus</label>
       <select
         value={value}
-        onChange={(e) => onChange(e.target.value as Major)}
-        className="modern-input w-full cursor-pointer"
+        onChange={e => onChange(e.target.value as AdminMajor)}
+        className="input-field cursor-pointer"
       >
-        <option value="Both">Both CSE & Software</option>
+        <option value="Both">Both CSE &amp; Software</option>
         <option value="CSE">Computer Science (CSE)</option>
         <option value="Software">Software Engineering</option>
       </select>

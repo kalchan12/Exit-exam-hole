@@ -24,15 +24,21 @@ export default function InlineCreator({
   noun = 'New',
 }: InlineCreatorProps) {
   return (
-    <div className="p-5 rounded-2xl border border-white/5 bg-black/20 flex flex-col justify-center min-h-[82px]">
+    <div className="p-5 rounded-xl border border-dashed border-outline-variant bg-surface-container-low flex flex-col justify-center min-h-[82px]">
       {isAdding ? (
-        <form onSubmit={(e) => { e.preventDefault(); onAdd(); }} className="space-y-2 w-full">
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            onAdd();
+          }}
+          className="space-y-2 w-full"
+        >
           <input
             type="text"
             value={value}
-            onChange={(e) => onValueChange(e.target.value)}
+            onChange={e => onValueChange(e.target.value)}
             placeholder={placeholder}
-            className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:border-accent-purple focus:outline-none"
+            className="input-field h-9 text-label-sm"
             required
             autoFocus
           />
@@ -40,25 +46,23 @@ export default function InlineCreator({
             <button
               type="button"
               onClick={onCancel}
-              className="text-[10px] font-bold text-gray-400 hover:text-white px-2 py-1"
+              className="btn-ghost text-label-xs px-2.5 py-1"
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="bg-accent-purple hover:bg-accent-purple-glow text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-lg transition-colors"
-            >
+            <button type="submit" className="btn-primary text-label-xs px-3 py-1">
               {buttonLabel}
             </button>
           </div>
         </form>
       ) : (
         <button
+          type="button"
           onClick={onStart}
-          className="w-full h-full flex items-center justify-center gap-2 text-gray-500 hover:text-white transition-colors"
+          className="w-full h-full flex items-center justify-center gap-2 text-on-surface-variant hover:text-primary transition-colors"
         >
           <span className="text-xl">+</span>
-          <span className="text-xs font-black uppercase tracking-widest">{noun}</span>
+          <span className="text-label-xs font-bold uppercase tracking-wider">{noun}</span>
         </button>
       )}
     </div>

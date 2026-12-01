@@ -8,18 +8,24 @@ interface InputGroupProps {
   required?: boolean;
 }
 
-export default function InputGroup({ label, value, onChange, placeholder, required = false }: InputGroupProps) {
+export default function InputGroup({
+  label,
+  value,
+  onChange,
+  placeholder,
+  required = false,
+}: InputGroupProps) {
   return (
     <div className="space-y-1 flex-1 w-full">
-      <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">
-        {label} {required && <span className="text-accent-purple">*</span>}
+      <label className="label-text">
+        {label} {required && <span className="text-primary">*</span>}
       </label>
       <input
         type="text"
         required={required}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="modern-input w-full"
+        onChange={e => onChange(e.target.value)}
+        className="input-field"
         placeholder={placeholder}
       />
     </div>

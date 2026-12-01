@@ -1,30 +1,31 @@
 'use client';
 
 import VideoUrlManager from '@/components/admin/VideoUrlManager';
-import MajorSelect from '@/components/admin/MajorSelect';
+import MajorSelect, { type AdminMajor } from '@/components/admin/MajorSelect';
 
-type Major = 'CSE' | 'Software' | 'Both';
 type SourceType = 'github' | 'video' | 'manual';
 
 interface ByteConfigFormProps {
   selectedCourse: string;
   title: string;
   subTopic: string;
-  major: Major;
+  major: AdminMajor;
   sourceType: SourceType;
   githubUrl: string;
   manualContent: string;
   videoUrls: string[];
   newVideoUrl: string;
+  relatedQuestionIdsText?: string;
   existingSubTopics: string[];
   isFetching: boolean;
   onTitleChange: (value: string) => void;
   onSubTopicChange: (value: string) => void;
-  onMajorChange: (value: Major) => void;
+  onMajorChange: (value: AdminMajor) => void;
   onSourceTypeChange: (value: SourceType) => void;
   onGithubUrlChange: (value: string) => void;
   onManualContentChange: (value: string) => void;
   onNewVideoUrlChange: (value: string) => void;
+  onRelatedQuestionIdsTextChange?: (value: string) => void;
   onAddVideoUrl: () => void;
   onRemoveVideoUrl: (index: number) => void;
   onBack: () => void;
@@ -41,6 +42,7 @@ export default function ByteConfigForm({
   manualContent,
   videoUrls,
   newVideoUrl,
+  relatedQuestionIdsText,
   existingSubTopics,
   isFetching,
   onTitleChange,
@@ -50,20 +52,21 @@ export default function ByteConfigForm({
   onGithubUrlChange,
   onManualContentChange,
   onNewVideoUrlChange,
+  onRelatedQuestionIdsTextChange,
   onAddVideoUrl,
   onRemoveVideoUrl,
   onBack,
   onVerifyAndPreview,
 }: ByteConfigFormProps) {
   return (
-    <div className="glass-card p-6 sm:p-10 border-white/5 bg-black/40 animate-in fade-in zoom-in-95 duration-300 space-y-6">
-      <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-gray-400 bg-black/40 p-4 rounded-xl border border-white/5">
-        <span className="text-gray-500">Destination Folder:</span>
-        <span className="text-accent-purple">{selectedCourse}</span>
+    <div className="card p-6 sm:p-8 animate-in fade-in zoom-in-95 duration-300 space-y-6">
+      <div className="flex items-center gap-2 text-label-xs font-bold text-on-surface-variant bg-surface-container p-4 rounded-xl border border-outline-variant">
+        <span>Destination Folder:</span>
+        <span className="text-primary">{selectedCourse}</span>
         <button
           type="button"
           onClick={onBack}
-          className="ml-auto text-[10px] text-gray-500 hover:text-white border border-white/10 hover:border-white/30 rounded px-2 py-0.5"
+          className="ml-auto btn-ghost text-label-xs py-1 px-2.5 border border-outline-variant"
         >
           Change
         </button>
@@ -71,38 +74,42 @@ export default function ByteConfigForm({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">Specific Title <span className="text-accent-purple">*</span></label>
+          <div>
+            <label className="label-text">
+              Specific Title <span className="text-primary">*</span>
+            </label>
             <input
               type="text"
               value={title}
-              onChange={(e) => onTitleChange(e.target.value)}
+              onChange={e => onTitleChange(e.target.value)}
               placeholder="E.g. Introduction to B-Trees"
-              className="modern-input w-full"
+              className="input-field"
               required
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">Sub-topic</label>
+          <div>
+            <label className="label-text">Sub-topic</label>
             <input
               type="text"
               value={subTopic}
-              onChange={(e) => onSubTopicChange(e.target.value)}
+              onChange={e => onSubTopicChange(e.target.value)}
               placeholder="E.g. Tree Structures"
-              className="modern-input w-full"
+              className="input-field"
             />
 
             {existingSubTopics.length > 0 && (
               <div className="mt-2 space-y-1">
-                <span className="text-[9px] uppercase font-bold text-gray-600 block">Existing Sub-topics in folder:</span>
+                <span className="text-label-xs text-on-surface-variant block">
+                  Existing Sub-topics:
+                </span>
                 <div className="flex flex-wrap gap-1.5">
                   {existingSubTopics.map(st => (
                     <button
                       key={st}
                       type="button"
                       onClick={() => onSubTopicChange(st)}
-                      className="text-[10px] px-2 py-0.5 rounded-full border border-white/5 bg-white/5 text-gray-400 hover:border-accent-purple/30 hover:text-white transition-all"
+                      className="text-label-xs px-2.5 py-0.5 rounded-full border border-outline-variant bg-surface-container text-on-surface-variant hover:border-primary hover:text-primary transition-all"
                     >
                       {st}
                     </button>
@@ -113,19 +120,34 @@ export default function ByteConfigForm({
           </div>
 
           <MajorSelect value={major} onChange={onMajorChange} />
+
+          {onRelatedQuestionIdsTextChange && (
+            <div>
+              <label className="label-text">Related Question IDs (comma-separated, optional)</label>
+              <input
+                type="text"
+                value={relatedQuestionIdsText || ''}
+                onChange={e => onRelatedQuestionIdsTextChange(e.target.value)}
+                placeholder="e.g. exit-2017-q1, exit-2017-q4"
+                className="input-field text-label-sm font-mono"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="space-y-4 border-t md:border-t-0 md:border-l border-white/5 pt-6 md:pt-0 md:pl-6">
-          <div className="space-y-1.5">
-            <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">Lesson Content Type</label>
-            <div className="grid grid-cols-3 gap-2 bg-black/30 p-1 rounded-xl border border-white/5">
-              {(['github', 'video', 'manual'] as const).map((type) => (
+        <div className="space-y-4 border-t md:border-t-0 md:border-l border-outline-variant pt-6 md:pt-0 md:pl-6">
+          <div>
+            <label className="label-text">Lesson Content Type</label>
+            <div className="grid grid-cols-3 gap-2 bg-surface-container p-1 rounded-xl border border-outline-variant">
+              {(['github', 'video', 'manual'] as const).map(type => (
                 <button
                   key={type}
                   type="button"
                   onClick={() => onSourceTypeChange(type)}
-                  className={`py-2 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
-                    sourceType === type ? 'bg-accent-purple text-white shadow-lg shadow-purple-500/20' : 'text-gray-400 hover:text-white'
+                  className={`py-2 rounded-lg text-label-xs font-bold transition-all ${
+                    sourceType === type
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   {type === 'github' ? 'GitHub Raw' : type === 'video' ? 'Video URL' : 'Write MD'}
@@ -136,44 +158,46 @@ export default function ByteConfigForm({
 
           {sourceType === 'github' && (
             <div className="space-y-2 animate-in fade-in duration-200">
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">GitHub Raw URL (.md) <span className="text-accent-purple">*</span></label>
+              <div>
+                <label className="label-text">
+                  GitHub Raw URL (.md) <span className="text-primary">*</span>
+                </label>
                 <input
                   type="text"
                   value={githubUrl}
-                  onChange={(e) => onGithubUrlChange(e.target.value)}
+                  onChange={e => onGithubUrlChange(e.target.value)}
                   placeholder="https://raw.githubusercontent.com/.../lesson.md"
-                  className="modern-input w-full"
+                  className="input-field"
                   required
                 />
               </div>
-              <p className="text-[10px] text-gray-500 leading-relaxed uppercase font-semibold">
-                Make sure the URL is direct raw file content (e.g. starts with raw.githubusercontent.com).
+              <p className="text-label-xs text-on-surface-variant">
+                Supports github.com/blob or raw.githubusercontent.com HTTPS links.
               </p>
             </div>
           )}
 
           {sourceType === 'video' && (
-            <div className="space-y-2 animate-in fade-in duration-200 bg-black/20 p-4 rounded-xl border border-white/5">
-              <p className="text-xs text-gray-400 leading-relaxed uppercase font-bold">
-                Video Lesson Mode selected. Please add one or more video links using the manager below.
+            <div className="animate-in fade-in duration-200 bg-surface-container p-4 rounded-xl border border-outline-variant">
+              <p className="text-label-sm text-on-surface-variant font-medium">
+                Video Lesson Mode selected. Add one or more YouTube links below.
               </p>
             </div>
           )}
 
           {sourceType === 'manual' && (
             <div className="space-y-2 animate-in fade-in duration-200">
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase font-black tracking-widest text-gray-400 ml-1">Markdown Body <span className="text-accent-purple">*</span></label>
-                <textarea
-                  value={manualContent}
-                  onChange={(e) => onManualContentChange(e.target.value)}
-                  placeholder="# Write lesson content using Markdown..."
-                  rows={8}
-                  className="modern-input w-full font-mono text-xs leading-relaxed resize-y"
-                  required
-                />
-              </div>
+              <label className="label-text">
+                Markdown Body <span className="text-primary">*</span>
+              </label>
+              <textarea
+                value={manualContent}
+                onChange={e => onManualContentChange(e.target.value)}
+                placeholder="# Write lesson content using Markdown..."
+                rows={8}
+                className="input-field min-h-[180px] py-3 font-mono text-label-sm leading-relaxed resize-y"
+                required
+              />
             </div>
           )}
 
@@ -188,19 +212,15 @@ export default function ByteConfigForm({
         </div>
       </div>
 
-      <div className="border-t border-white/5 pt-6 flex justify-end gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-6 py-3 rounded-xl border border-white/10 hover:border-white/30 text-gray-400 hover:text-white text-xs font-black uppercase tracking-wider transition-all"
-        >
+      <div className="border-t border-outline-variant pt-6 flex justify-end gap-3">
+        <button type="button" onClick={onBack} className="btn-secondary">
           Back
         </button>
         <button
           type="button"
           onClick={onVerifyAndPreview}
           disabled={isFetching}
-          className="btn-primary px-8 py-3 text-xs font-black uppercase italic tracking-widest shadow-xl shadow-purple-500/10"
+          className="btn-primary"
         >
           {isFetching ? 'Fetching Link...' : 'Verify & Preview'}
         </button>
