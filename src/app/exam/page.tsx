@@ -378,7 +378,7 @@ function ExamContent() {
             
             const meta = topicMeta[topic] || defaultMeta;
             const count = questions.filter(q => q.source === topic).length;
-            const userIsAdmin = isAdmin(profile?.username);
+            const userIsAdmin = isAdmin(profile);
             return (
               <button
                 key={topic}

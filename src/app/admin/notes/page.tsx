@@ -18,7 +18,7 @@ type Major = 'CSE' | 'Software' | 'Both';
 
 export default function AdminNotesPage() {
   const router = useRouter();
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [tab, setTab] = useState<Tab>('add');
   const [step, setStep] = useState<1 | 2>(1);
 
@@ -40,12 +40,6 @@ export default function AdminNotesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [courseSearchQuery, setCourseSearchQuery] = useState('');
 
-  useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
-      router.replace('/dashboard');
-    }
-  }, [profile, authLoading, router]);
-
   const loadData = useCallback(async () => {
     invalidateNotesCache();
     const [fetchedNotes, fetchedCourses] = await Promise.all([getNotes(), getCourses()]);
@@ -56,7 +50,14 @@ export default function AdminNotesPage() {
     }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    if (authLoading || profileLoading) return;
+    if (!isAdmin(profile ?? user)) {
+      router.replace('/dashboard');
+      return;
+    }
+    loadData();
+  }, [user, profile, authLoading, profileLoading, router, loadData]);
 
   const filteredCourses = useMemo(() => {
     if (!courseSearchQuery) return courses;

@@ -55,7 +55,7 @@ interface ProgressEntry {
 
 export default function BulkImportPage() {
   const router = useRouter();
-  const { profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [scanData, setScanData] = useState<ScanData | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -65,10 +65,10 @@ export default function BulkImportPage() {
   const [progress, setProgress] = useState<ProgressEntry[]>([]);
 
   useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
+    if (!authLoading && !profileLoading && !isAdmin(profile ?? user)) {
       router.replace('/dashboard');
     }
-  }, [profile, authLoading, router]);
+  }, [user, profile, authLoading, profileLoading, router]);
 
   const handleScan = async () => {
     setIsScanning(true);

@@ -268,7 +268,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
         {navGroups.map((group, index) => {
           const visibleItems = group.items.filter(item => {
             if (!user && (item.label === 'Progress' || item.label === 'Upload' || item.label === 'Profile')) return false;
-            const isUserAdmin = isAdmin(profile?.username);
+            const isUserAdmin = isAdmin(profile ?? user);
             if (group.group === 'Admin' && !isUserAdmin) return false;
             return true;
           });

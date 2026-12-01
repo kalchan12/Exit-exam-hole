@@ -24,7 +24,7 @@ type SourceType = 'github' | 'video' | 'manual';
 
 export default function AdminBytesPage() {
   const router = useRouter();
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [tab, setTab] = useState<Tab>('add');
 
   // Wizard state
@@ -65,12 +65,6 @@ export default function AdminBytesPage() {
   const [newVideoUrl, setNewVideoUrl] = useState('');
   const [refreshingByteId, setRefreshingByteId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
-      router.replace('/dashboard');
-    }
-  }, [profile, authLoading, router]);
-
   const loadData = useCallback(async () => {
     invalidateBytesCache();
     const [fetchedBytes, fetchedCourses] = await Promise.all([getBytes(), getCourses()]);
@@ -79,8 +73,13 @@ export default function AdminBytesPage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading || profileLoading) return;
+    if (!isAdmin(profile ?? user)) {
+      router.replace('/dashboard');
+      return;
+    }
     loadData();
-  }, [loadData]);
+  }, [user, profile, authLoading, profileLoading, router, loadData]);
 
   // Compute counts for folder display
   const courseFolderCounts = useMemo(() => {

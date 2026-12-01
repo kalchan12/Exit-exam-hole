@@ -20,7 +20,7 @@ type Major = 'CSE' | 'Software' | 'Both';
 
 export default function AdminQuestionsPage() {
   const router = useRouter();
-  const { profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [tab, setTab] = useState<Tab>('add');
 
   // Add Wizard State
@@ -58,19 +58,20 @@ export default function AdminQuestionsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSource, setFilterSource] = useState('all');
 
-  useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
-      router.replace('/dashboard');
-    }
-  }, [profile, authLoading, router]);
-
   const loadQuestions = useCallback(async () => {
     invalidateQuestionsCache();
     const qs = await getQuestions();
     setQuestions(qs);
   }, []);
 
-  useEffect(() => { loadQuestions(); }, [loadQuestions]);
+  useEffect(() => {
+    if (authLoading || profileLoading) return;
+    if (!isAdmin(profile ?? user)) {
+      router.replace('/dashboard');
+      return;
+    }
+    loadQuestions();
+  }, [user, profile, authLoading, profileLoading, router, loadQuestions]);
 
   const resetFlow = () => {
     if (!editingQuestion) {

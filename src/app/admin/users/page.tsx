@@ -16,19 +16,20 @@ interface Profile {
 }
 
 export default function UserManagementPage() {
-  const { profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
-        window.location.href = '/dashboard';
-        return;
+    if (authLoading || profileLoading) return;
+    if (!isAdmin(profile ?? user)) {
+      window.location.href = '/dashboard';
+      return;
     }
     fetchProfiles();
-  }, [profile, authLoading]);
+  }, [user, profile, authLoading, profileLoading]);
 
   async function fetchProfiles() {
     setLoading(true);

@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import type { User } from '@supabase/supabase-js';
+import type { UserRole } from '@/lib/constants/admin';
 
 interface Profile {
   username: string;
@@ -11,6 +12,7 @@ interface Profile {
   gender: string;
   avatar_url: string | null;
   bio?: string;
+  role?: UserRole;
 }
 
 interface AuthContextType {

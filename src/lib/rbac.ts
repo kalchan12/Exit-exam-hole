@@ -1,33 +1,34 @@
 import type { UserRole } from './constants/admin';
 
-const ADMIN_USERNAMES = new Set(['psycho']);
-
-const roleCache = new Map<string, UserRole>();
-
-/** Get the role for a given username, with caching. */
-export function getUserRole(username: string | undefined | null): UserRole {
-  if (!username) return 'user';
-  const cached = roleCache.get(username);
-  if (cached) return cached;
-
-  const role: UserRole = ADMIN_USERNAMES.has(username) ? 'admin' : 'user';
-  roleCache.set(username, role);
-  return role;
+export interface RoleSource {
+  role?: string | null;
+  app_metadata?: Record<string, unknown> | null;
 }
 
-/** Check if a username has the admin role. */
-export function isAdmin(username: string | undefined | null): boolean {
-  return getUserRole(username) === 'admin';
+/**
+ * Resolves a verified user role from profile or JWT app_metadata.
+ * Defaults strictly to 'user' when missing or unrecognized.
+ */
+export function getUserRole(source: RoleSource | string | undefined | null): UserRole {
+  if (!source) return 'user';
+  const rawRole =
+    typeof source === 'string'
+      ? source
+      : source.role ?? source.app_metadata?.role;
+
+  if (rawRole === 'admin' || rawRole === 'moderator') {
+    return rawRole;
+  }
+  return 'user';
 }
 
-/** Check if a user can manage questions (admin or moderator). */
-export function canManageQuestions(username: string | undefined | null): boolean {
-  const role = getUserRole(username);
+/** Check if a profile/user/role has the admin role. */
+export function isAdmin(source: RoleSource | string | undefined | null): boolean {
+  return getUserRole(source) === 'admin';
+}
+
+/** Check if a profile/user/role can manage questions (admin or moderator). */
+export function canManageQuestions(source: RoleSource | string | undefined | null): boolean {
+  const role = getUserRole(source);
   return role === 'admin' || role === 'moderator';
-}
-
-/** Clear the role cache for a specific user or all users. */
-export function invalidateRoleCache(username?: string): void {
-  if (username) roleCache.delete(username);
-  else roleCache.clear();
 }

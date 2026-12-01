@@ -22,7 +22,7 @@ type Tab = 'upload' | 'list';
 
 export default function AdminDocumentsPage() {
   const router = useRouter();
-  const { profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [tab, setTab] = useState<Tab>('upload');
 
   // Upload state
@@ -39,13 +39,6 @@ export default function AdminDocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingDocs, setLoadingDocs] = useState(false);
-
-  // Admin guard
-  useEffect(() => {
-    if (!authLoading && !isAdmin(profile?.username)) {
-      router.replace('/dashboard');
-    }
-  }, [profile, authLoading, router]);
 
   const loadDocuments = useCallback(async () => {
     setLoadingDocs(true);
@@ -67,9 +60,15 @@ export default function AdminDocumentsPage() {
     }
   }, []);
 
+  // Admin guard
   useEffect(() => {
+    if (authLoading || profileLoading) return;
+    if (!isAdmin(profile ?? user)) {
+      router.replace('/dashboard');
+      return;
+    }
     loadDocuments();
-  }, [loadDocuments]);
+  }, [user, profile, authLoading, profileLoading, router, loadDocuments]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];
