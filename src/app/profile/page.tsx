@@ -313,7 +313,8 @@ export default function ProfilePage() {
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="absolute inset-0 bg-black/50 backdrop-blur-[2px] flex flex-col items-center justify-center opacity-0 group-hover/avatar:opacity-100 focus:opacity-100 transition-opacity rounded-2xl"
+                        aria-label="Change avatar image"
+                        className="absolute inset-0 bg-black/45 backdrop-blur-[1px] flex flex-col items-center justify-center opacity-90 sm:opacity-0 sm:group-hover/avatar:opacity-100 focus:opacity-100 transition-opacity rounded-2xl"
                       >
                         <Camera className="w-5 h-5 text-white mb-1" />
                         <span className="text-label-xs text-white font-bold tracking-wider">Change</span>
@@ -323,16 +324,21 @@ export default function ProfilePage() {
                       type="file"
                       ref={fileInputRef}
                       onChange={handleFileChange}
+                      aria-label="Upload avatar image"
                       className="hidden"
                       accept="image/png,image/jpeg,image/webp"
                     />
                   </div>
 
                   <div className="flex-1 w-full">
-                    <label className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block">
+                    <label
+                      htmlFor="profile-full-name"
+                      className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block"
+                    >
                       Full Name
                     </label>
                     <input
+                      id="profile-full-name"
                       type="text"
                       value={formData.fullName}
                       onChange={e => setFormData({ ...formData, fullName: e.target.value })}
@@ -344,10 +350,14 @@ export default function ProfilePage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
-                    <label className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block">
+                    <label
+                      htmlFor="profile-username"
+                      className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block"
+                    >
                       Username
                     </label>
                     <input
+                      id="profile-username"
                       type="text"
                       value={formData.username}
                       onChange={e => setFormData({ ...formData, username: e.target.value })}
@@ -355,10 +365,14 @@ export default function ProfilePage() {
                     />
                   </div>
                   <div>
-                    <label className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block">
+                    <label
+                      htmlFor="profile-major"
+                      className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block"
+                    >
                       Academic Major
                     </label>
                     <select
+                      id="profile-major"
                       value={formData.major}
                       onChange={e => setFormData({ ...formData, major: e.target.value })}
                       className="input-field"
@@ -376,10 +390,14 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block">
+                  <label
+                    htmlFor="profile-bio"
+                    className="text-label-xs text-on-surface-variant/60 font-bold tracking-wider mb-2 block"
+                  >
                     About You
                   </label>
                   <textarea
+                    id="profile-bio"
                     value={formData.bio}
                     onChange={e => setFormData({ ...formData, bio: e.target.value })}
                     rows={3}

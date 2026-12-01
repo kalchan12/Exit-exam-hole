@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from './ThemeProvider';
 import { useAuth } from './AuthProvider';
-import { isAdmin } from '@/lib/rbac';
+import { canManageQuestions, isAdmin } from '@/lib/rbac';
 import { getNotes, getBytes, isBackendOffline } from '@/lib/dataLoader';
 import { getUnreadCount } from '@/lib/notifications';
 import { getProgress, PROGRESS_UPDATED_EVENT } from '@/lib/progressManager';
@@ -192,6 +192,36 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
   const [xp, setXp] = useState(0);
   const [streak, setStreak] = useState(0);
 
+  // Auto-expand nav group containing active route and close mobile drawer on navigation
+  useEffect(() => {
+    setIsMobileOpen(false);
+    const activeGroup = navGroups.find(group =>
+      group.items.some(
+        item =>
+          pathname === item.href ||
+          (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`)),
+      ),
+    );
+    if (activeGroup) {
+      setExpandedGroups(prev => {
+        if (prev.has(activeGroup.group)) return prev;
+        const next = new Set(prev);
+        next.add(activeGroup.group);
+        return next;
+      });
+    }
+  }, [pathname]);
+
+  // Close mobile sidebar drawer on Escape
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isMobileOpen]);
+
   useEffect(() => {
     const syncLocalStats = () => {
       const p = getProgress();
@@ -215,15 +245,12 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
     let cancelled = false;
     const poll = async () => {
       try {
-        const { count, error } = await withSupabaseTimeout(
-          supabase
-            .from('user_progress')
-            .select('user_id', { count: 'exact', head: true })
-            .gte('updated_at', new Date(Date.now() - 300000).toISOString()),
+        const { data, error } = await withSupabaseTimeout(
+          supabase.rpc('get_active_learners_count'),
           4000,
         );
-        if (!cancelled && !error && typeof count === 'number') {
-          setOnlineCount(count);
+        if (!cancelled && !error && typeof data === 'number') {
+          setOnlineCount(data);
         }
       } catch {
         if (!cancelled) setOnlineCount(0);
@@ -287,10 +314,15 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
 
       <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto scrollbar-hide">
         {navGroups.map((group, index) => {
+          const roleSource = profile ?? user;
+          const isUserAdmin = isAdmin(roleSource);
+          const isQuestionStaff = canManageQuestions(roleSource);
           const visibleItems = group.items.filter(item => {
             if (!user && item.label === 'Profile') return false;
-            const isUserAdmin = isAdmin(profile ?? user);
-            if (group.group === 'Admin' && !isUserAdmin) return false;
+            if (group.group === 'Admin') {
+              if (item.href === '/admin/questions') return isQuestionStaff;
+              return isUserAdmin;
+            }
             return true;
           });
 
@@ -303,6 +335,8 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
               {index > 0 && !isCollapsed && (
                 <div className="px-4 py-1.5">
                   <button
+                    type="button"
+                    aria-expanded={isExpanded}
                     onClick={() => toggleGroup(group.group)}
                     className="flex items-center justify-between w-full group"
                   >
@@ -319,9 +353,14 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
                 </div>
               )}
 
-              <div className={`space-y-0.5 overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'}`}>
+              <div
+                hidden={!isExpanded}
+                className={`space-y-0.5 overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'}`}
+              >
                 {visibleItems.map((item) => {
-                  const isActive = pathname === item.href;
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
                   const badge = item.label === 'Notes' ? unreadNotes : item.label === 'Bytes' ? unreadBytes : 0;
                   return (
                     <Link
@@ -360,7 +399,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
         })}
       </nav>
 
-      {!isCollapsed && xp > 0 && (
+      {!isCollapsed && (
         <div className="px-4 py-3">
           <div className="relative bg-surface-container-low rounded-xl px-4 py-2.5 overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-secondary/5 pointer-events-none" />

@@ -12,15 +12,19 @@ function useCounter(target: number, duration = 1800, started: boolean) {
   const [value, setValue] = useState(0);
   useEffect(() => {
     if (!started) return;
+    let rafId = 0;
     let startTime: number | null = null;
     const step = (ts: number) => {
       if (!startTime) startTime = ts;
       const progress = Math.min((ts - startTime) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(Math.floor(eased * target));
-      if (progress < 1) requestAnimationFrame(step);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      }
     };
-    requestAnimationFrame(step);
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
   }, [started, target, duration]);
   return value;
 }
@@ -74,10 +78,10 @@ export default function HomePage() {
   const [statsVisible, setStatsVisible] = useState(false);
   const statsRef = useRef<HTMLDivElement>(null);
 
-  const c1 = useCounter(40,    1600, statsVisible);
-  const c2 = useCounter(5000,  2000, statsVisible);
-  const c3 = useCounter(87,    1400, statsVisible);
-  const c4 = useCounter(12000, 2200, statsVisible);
+  const c1 = useCounter(500, 1800, statsVisible);
+  const c2 = useCounter(14, 1400, statsVisible);
+  const c3 = useCounter(50, 1400, statsVisible);
+  const c4 = useCounter(100, 1600, statsVisible);
 
   /* Single stable mount effect */
   useEffect(() => {
@@ -168,16 +172,15 @@ export default function HomePage() {
           NAVBAR
       ==================================== */}
       <nav className="fixed top-0 left-0 right-0 z-50 flex justify-center px-4 pt-4">
-        <div className="w-full max-w-6xl glass rounded-2xl shadow-lg px-5 py-3 flex items-center justify-between"
-          style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.5), inset 1px 0 0 rgb(255 255 255 / 0.2), 0 4px 24px rgb(0 0 0 / 0.08), 0 1px 4px rgb(0 0 0 / 0.06)' }}>
+        <div className="w-full max-w-6xl glass rounded-2xl border border-outline-variant/60 shadow-ambient-md px-5 py-3 flex items-center justify-between">
 
           {/* logo */}
           <Link href="/home" className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary-fixed-dim flex items-center justify-center text-on-primary font-black text-sm shadow-md">
-              EE
+              E
             </div>
             <span className="font-extrabold text-lg tracking-tight text-on-surface hidden sm:block">
-              Exit<span className="text-primary">Exam</span>
+              Exit<span className="text-primary">Prep</span>
             </span>
           </Link>
 
@@ -204,8 +207,7 @@ export default function HomePage() {
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
-              style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.5), 0 1px 3px rgb(0 0 0 / 0.08)' }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
             >
               {theme === 'dark' ? (
                 <>
@@ -278,14 +280,12 @@ export default function HomePage() {
                 <div className="absolute inset-0 bg-white/10 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
               </Link>
               <Link href="/auth/login"
-                className="px-7 py-3.5 rounded-xl text-on-surface font-bold text-sm hover:text-primary hover:bg-primary-container/20 transition-all duration-300"
-                style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.6), inset 1px 0 0 rgb(255 255 255 / 0.3), 0 2px 6px rgb(0 0 0 / 0.07), 0 1px 0 rgb(0 0 0 / 0.08)' }}>
+                className="px-7 py-3.5 rounded-xl bg-surface-container border border-outline-variant text-on-surface font-bold text-sm hover:text-primary hover:bg-primary-container/20 transition-all duration-300">
                 Sign In →
               </Link>
             </div>
 
-            <div className="flex items-center gap-3 text-sm text-on-surface-variant"
-              style={{ animation: 'fadeUp 0.55s ease forwards 0.65s', opacity: 0 }}>
+            <div className="flex items-center gap-3 text-sm text-on-surface-variant">
               <div className="flex -space-x-2">
                 {(['#6366f1','#8b5cf6','#ec4899','#f97316'] as const).map((c, i) => (
                   <div key={i} className="w-7 h-7 rounded-full border-2 border-background flex items-center justify-center text-white text-[9px] font-bold" style={{ backgroundColor: c }}>
@@ -293,7 +293,7 @@ export default function HomePage() {
                   </div>
                 ))}
               </div>
-              <span><strong className="text-on-surface">12,000+</strong> students already preparing</span>
+              <span>Built for <strong className="text-on-surface">Ethiopian University</strong> CS Exit Exam prep</span>
             </div>
           </div>
 
@@ -304,8 +304,8 @@ export default function HomePage() {
               <div className="card p-6 relative z-10">
                 <div className="flex items-center justify-between mb-5">
                   <div>
-                    <p className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Today's Session</p>
-                    <p className="text-xl font-black text-on-surface mt-0.5">Exit Exam 2023</p>
+                    <p className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Sample Session</p>
+                    <p className="text-xl font-black text-on-surface mt-0.5">Exit Exam 2018</p>
                   </div>
                   <div className="w-11 h-11 rounded-2xl bg-primary-container flex items-center justify-center text-primary">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -336,8 +336,8 @@ export default function HomePage() {
               <div className="float-card absolute -top-6 -right-8 z-20 card px-4 py-3 flex items-center gap-2.5">
                 <span className="text-2xl">🔥</span>
                 <div>
-                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Streak</p>
-                  <p className="text-lg font-black text-tertiary leading-none">14 days</p>
+                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Daily Streak</p>
+                  <p className="text-lg font-black text-tertiary leading-none">Track habits</p>
                 </div>
               </div>
 
@@ -345,8 +345,8 @@ export default function HomePage() {
               <div className="float-card-delayed absolute -bottom-6 -left-8 z-20 card px-4 py-3 flex items-center gap-2.5">
                 <span className="text-2xl">⚡</span>
                 <div>
-                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Total XP</p>
-                  <p className="text-lg font-black text-primary leading-none">4,820</p>
+                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Mastery</p>
+                  <p className="text-lg font-black text-primary leading-none">Earn XP</p>
                 </div>
               </div>
             </div>
@@ -362,10 +362,10 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { val: c1,  suffix: '+', label: 'Departments',  emoji: '🏫' },
-              { val: c2,  suffix: '+', label: 'Questions',    emoji: '📝' },
-              { val: c3,  suffix: '%', label: 'Pass Rate',    emoji: '🎯' },
-              { val: c4,  suffix: '+', label: 'Students',     emoji: '👩‍🎓' },
+              { val: c1,  suffix: '+', label: 'Curated CS Questions', emoji: '📝' },
+              { val: c2,  suffix: '+', label: 'Core CS Topics',       emoji: '📚' },
+              { val: c3,  suffix: '%', label: 'Pass Benchmark Goal',  emoji: '🎯' },
+              { val: c4,  suffix: '%', label: 'Offline Ready & Free', emoji: '⚡' },
             ].map(({ val, suffix, label, emoji }) => (
               <div key={label} className="card px-6 py-8 text-center transition-all duration-300">
                 <span className="text-2xl mb-2 block">{emoji}</span>
@@ -386,7 +386,7 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto">
 
           <div className="text-center mb-16" data-reveal>
-            <p className="text-xs font-bold uppercase tracking-widest text-primary mb-3">Why ExitExam</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-primary mb-3">Why ExitPrep</p>
             <h2 className="text-3xl sm:text-4xl font-black text-on-surface tracking-tight mb-4">
               Everything you need, nothing you don't
             </h2>
@@ -487,7 +487,7 @@ export default function HomePage() {
                 <span className="text-[#a78bfa]">Start preparing today.</span>
               </h2>
               <p className="text-white/60 max-w-lg mx-auto mb-10 text-base leading-relaxed">
-                Join thousands of students across Ethiopia who trust ExitExam to get them across the finish line.
+                Practice with curated exit exam sets, detailed explanations, and adaptive analytics on ExitPrep.
               </p>
               <div className="flex flex-col sm:flex-row justify-center gap-4">
                 <Link href="/auth/register"
@@ -513,13 +513,13 @@ export default function HomePage() {
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 pt-8"
           style={{ borderTop: '1px solid color-mix(in srgb, var(--on-surface) 8%, transparent)' }}>
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-on-primary font-black text-[9px] shadow-sm">EE</div>
-            <span className="text-xs text-on-surface-variant font-medium">ExitExam — Ethiopian University Exit Exam Preparation</span>
+            <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-on-primary font-black text-[10px] shadow-sm">E</div>
+            <span className="text-xs text-on-surface-variant font-medium">ExitPrep — Ethiopian University Exit Exam Preparation</span>
           </div>
           <div className="flex gap-5 text-xs text-on-surface-variant/60">
-            <span>40+ Universities</span>
+            <span>2015–2018 Past Exams</span>
             <span>·</span>
-            <span>Free &amp; Open</span>
+            <span>Free &amp; Offline Ready</span>
             <span>·</span>
             <span>Built with ❤️ for Ethiopia</span>
           </div>

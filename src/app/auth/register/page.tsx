@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
+import { useTheme } from '@/components/ThemeProvider';
+import { Sun, Moon } from 'lucide-react';
 import { DEPARTMENT_SOURCES } from '@/lib/dataLoader';
 
 function PasswordStrength({ password }: { password: string }) {
@@ -47,6 +49,14 @@ function PasswordStrength({ password }: { password: string }) {
 export default function RegisterPage() {
   const router = useRouter();
   const { signUp, user, loading: authLoading } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -130,7 +140,7 @@ export default function RegisterPage() {
       if (result.error) setError(result.error);
       else {
         setSuccess(true);
-        setTimeout(() => router.push('/auth/login'), 3000);
+        redirectTimerRef.current = setTimeout(() => router.push('/auth/login'), 3000);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred');
@@ -169,16 +179,26 @@ export default function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className={`w-full max-w-2xl ${mounted ? 'animate-fade-in' : 'opacity-0'}`}>
         <div className="bg-surface-container-lowest border-l-[3px] border-l-primary shadow-ambient-md rounded-r-xl p-8 sm:p-10">
-          <div className="flex items-center gap-3 mb-8">
-            <Link href="/" className="shrink-0">
-              <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center text-on-primary font-bold text-sm shadow-sm">
-                E
+          <div className="flex items-start justify-between gap-3 mb-8">
+            <div className="flex items-center gap-3">
+              <Link href="/" className="shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center text-on-primary font-bold text-sm shadow-sm">
+                  E
+                </div>
+              </Link>
+              <div>
+                <h1 className="text-headline-xl text-on-surface font-bold">Create your account</h1>
+                <p className="text-body-base text-on-surface-variant">Join ExitPrep to start your university exit exam preparation.</p>
               </div>
-            </Link>
-            <div>
-              <h1 className="text-headline-xl text-on-surface font-bold">Create your account</h1>
-              <p className="text-body-base text-on-surface-variant">Join ExitPrep to start your university exit exam preparation.</p>
             </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-11 h-11 rounded-xl flex items-center justify-center text-primary hover:bg-primary-container/30 transition-colors shrink-0"
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
           </div>
 
           <form onSubmit={handleSubmit}>
@@ -196,6 +216,7 @@ export default function RegisterPage() {
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
+                  aria-label="Upload profile avatar"
                   onChange={handleAvatarChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 rounded-full"
                 />
@@ -266,10 +287,25 @@ export default function RegisterPage() {
                   <input
                     id="majorSearch"
                     type="text"
+                    role="combobox"
+                    aria-expanded={majorOpen}
+                    aria-controls="major-listbox"
+                    aria-autocomplete="list"
                     required
                     value={majorSearch}
                     onChange={e => { setMajorSearch(e.target.value); setMajorOpen(true); setFormData(prev => ({ ...prev, major: '' })); }}
                     onFocus={() => setMajorOpen(true)}
+                    onKeyDown={e => {
+                      if (e.key === 'Escape') {
+                        setMajorOpen(false);
+                      } else if (e.key === 'Enter' && majorOpen && filteredMajors.length > 0 && !formData.major) {
+                        e.preventDefault();
+                        const first = filteredMajors[0];
+                        setFormData(prev => ({ ...prev, major: first }));
+                        setMajorSearch(first);
+                        setMajorOpen(false);
+                      }
+                    }}
                     placeholder={formData.major || "Search your major..."}
                     className="input-field"
                   />
@@ -279,7 +315,11 @@ export default function RegisterPage() {
                   {majorOpen && (
                     <>
                       <div className="fixed inset-0 z-10" onClick={() => setMajorOpen(false)} />
-                      <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-surface-container-lowest border border-outline-variant rounded-lg shadow-ambient-md">
+                      <div
+                        id="major-listbox"
+                        role="listbox"
+                        className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto bg-surface-container-lowest border border-outline-variant rounded-lg shadow-ambient-md"
+                      >
                         {filteredMajors.length === 0 ? (
                           <div className="p-3 text-label-sm text-on-surface-variant text-center">No majors found</div>
                         ) : (
@@ -287,6 +327,8 @@ export default function RegisterPage() {
                             <button
                               key={m}
                               type="button"
+                              role="option"
+                              aria-selected={formData.major === m}
                               className={`w-full text-left px-4 py-2.5 text-label-sm hover:bg-surface-container-high transition-colors ${formData.major === m ? 'bg-primary-container/30 text-primary font-bold' : 'text-on-surface'}`}
                               onClick={() => {
                                 setFormData(prev => ({ ...prev, major: m }));

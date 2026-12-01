@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Statistics',
-  description: 'View detailed statistics on your exam performance.',
+  title: 'Progress & Analytics',
+  description: 'View detailed analytics on your exam performance and topic mastery.',
 };
 
 export default function StatsLayout({

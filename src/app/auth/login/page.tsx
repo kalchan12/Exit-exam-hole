@@ -131,7 +131,7 @@ export default function LoginPage() {
 
               <div className="flex items-center gap-3">
                 <div className="h-px bg-outline-variant flex-1" />
-                <span className="text-label-xs text-label-xs text-outline">or</span>
+                <span className="text-label-xs text-outline">or</span>
                 <div className="h-px bg-outline-variant flex-1" />
               </div>
 

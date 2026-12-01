@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -19,10 +19,22 @@ interface PdfViewerProps {
 
 export default function PdfViewer({ fileUrl, title }: PdfViewerProps) {
   const safeUrl = toSafeHref(fileUrl);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
   const [loadError, setLoadError] = useState<boolean>(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateWidth = () => setContainerWidth(el.clientWidth);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   if (safeUrl === '#') {
     return (
@@ -101,7 +113,7 @@ export default function PdfViewer({ fileUrl, title }: PdfViewerProps) {
       </div>
 
       {/* Scrollable Page Canvas */}
-      <div className="flex-1 overflow-auto flex justify-center p-4 sm:p-6">
+      <div ref={containerRef} className="flex-1 overflow-auto flex justify-center p-4 sm:p-6">
         <Document
           file={safeUrl}
           onLoadSuccess={({ numPages: total }) => {
@@ -117,7 +129,12 @@ export default function PdfViewer({ fileUrl, title }: PdfViewerProps) {
         >
           <Page
             pageNumber={pageNumber}
-            scale={scale}
+            width={
+              containerWidth
+                ? Math.max(240, Math.min(820, containerWidth - 32)) * scale
+                : undefined
+            }
+            scale={containerWidth ? 1 : scale}
             className="shadow-ambient-lg rounded-lg overflow-hidden"
           />
         </Document>

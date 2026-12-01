@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Login',
-  description: 'Sign in to your Exit Exam account.',
+  title: 'Sign In',
+  description: 'Sign in to your ExitPrep account.',
 };
 
 export default function LoginLayout({

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Practice Questions',
-  description: 'Practice with randomly selected questions from all topics.',
+  description: 'Practice curated exit exam questions by topic, difficulty, and missed-question drills.',
 };
 
 export default function QuestionsLayout({

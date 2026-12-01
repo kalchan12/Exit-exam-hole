@@ -11,7 +11,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'ExitPrep - Gamified Exit Exam Prep',
+  title: {
+    default: 'ExitPrep - Gamified Exit Exam Prep',
+    template: '%s | ExitPrep',
+  },
   description:
     'Master Computer Science concepts with gamified practice questions, mock exams, study notes, and progress tracking.',
 };

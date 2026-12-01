@@ -48,6 +48,15 @@ export default function DocumentsPage() {
     loadDocuments();
   }, [loadDocuments]);
 
+  useEffect(() => {
+    if (!viewingDoc) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewingDoc(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [viewingDoc]);
+
   const topics = useMemo(() => {
     const topicSet = new Set(documents.map(d => d.topic));
     return Array.from(topicSet).sort();
@@ -72,7 +81,12 @@ export default function DocumentsPage() {
   if (viewingDoc) {
     const safeDownloadUrl = toSafeHref(viewingDoc.file_url);
     return (
-      <div className="fixed inset-0 z-[100] bg-surface flex flex-col animate-in fade-in">
+      <div
+        className="fixed inset-0 z-[100] bg-surface flex flex-col animate-in fade-in"
+        role="dialog"
+        aria-modal="true"
+        aria-label={viewingDoc.title}
+      >
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-surface border-b border-outline-variant shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -146,6 +160,7 @@ export default function DocumentsPage() {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
+            aria-label="Search documents"
             className="input-field pl-10"
             placeholder="Search documents..."
           />
@@ -153,7 +168,8 @@ export default function DocumentsPage() {
         <select
           value={selectedTopic}
           onChange={e => setSelectedTopic(e.target.value)}
-          className="input-field w-fit min-w-[140px]"
+          aria-label="Filter documents by topic"
+          className="input-field w-full sm:w-fit min-w-[140px]"
         >
           <option value="all">All Topics</option>
           {topics.map(t => (
@@ -165,7 +181,8 @@ export default function DocumentsPage() {
         <select
           value={selectedMajor}
           onChange={e => setSelectedMajor(e.target.value)}
-          className="input-field w-fit min-w-[130px]"
+          aria-label="Filter documents by major"
+          className="input-field w-full sm:w-fit min-w-[130px]"
         >
           <option value="all">All Majors</option>
           <option value="CSE">CSE</option>

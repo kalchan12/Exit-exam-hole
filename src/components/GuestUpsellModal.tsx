@@ -32,8 +32,8 @@ export default function GuestUpsellModal() {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-5">
-      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-ambient-lg p-6 max-w-sm relative overflow-hidden">
+    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[100] animate-fade-in">
+      <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-ambient-lg p-6 sm:max-w-sm ml-auto relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
 
         <button
