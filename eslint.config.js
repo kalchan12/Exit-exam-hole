@@ -4,7 +4,11 @@ const js = require('@eslint/js');
 const reactHooksPlugin = require('eslint-plugin-react-hooks');
 const globals = require('globals');
 
+/** @type {import('eslint').Linter.Config[]} */
 module.exports = [
+  {
+    ignores: ['.next/**', 'node_modules/**', 'out/**', 'dist/**', 'next-env.d.ts'],
+  },
   js.configs.recommended,
   ...typescriptEslint.configs.recommended,
 
@@ -30,7 +34,7 @@ module.exports = [
       },
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-unused-vars': 'off',
     },
@@ -38,16 +42,18 @@ module.exports = [
 
   {
     files: ['**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
     },
   },
 
   {
-    files: ['src/app/api/**/*.ts', 'src/lib/examImporter.ts', 'next.config.js', 'postcss.config.js', 'tailwind.config.ts'],
+    files: ['src/app/api/**/*.ts', 'src/lib/examImporter.ts', 'tailwind.config.ts'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
     },
   },
 ];
-
