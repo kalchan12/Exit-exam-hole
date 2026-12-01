@@ -114,9 +114,9 @@ export async function fetchGitHubQuestions(
 ): Promise<Question[]> {
   const { content, fetchUrl } = await fetchWithCache(url, forceRefresh);
   if (fetchUrl.toLowerCase().split('?')[0].endsWith('.json')) {
-    return parseQuestionsFromJson(content, course);
+    return parseQuestionsFromJson(content, 'GitHub', course);
   }
-  return parseQuestionsFromMarkdown(content, course);
+  return parseQuestionsFromMarkdown(content, course, 'GitHub');
 }
 
 /**

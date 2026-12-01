@@ -1,4 +1,12 @@
-import { supabase } from './supabaseClient';
+import { supabase, isSupabaseConfigured, withSupabaseTimeout } from './supabaseClient';
+import { shuffleArray } from './utils';
+import {
+  DEFAULT_COURSES,
+  DEPARTMENT_SOURCES,
+  getDepartmentFromSource,
+} from './constants/departments';
+
+export { DEFAULT_COURSES, DEPARTMENT_SOURCES, getDepartmentFromSource };
 
 // --- Types ---
 
@@ -16,21 +24,22 @@ export interface Question {
   year?: string | number;
   course?: string;
   chapter?: string;
+  imageUrl?: string;
   created_at?: string;
 }
 
 export interface Note {
   id: string;
-  topic: string; 
+  topic: string;
   course?: string;
   title: string;
   summary?: string;
   key_points?: string[];
-  body?: string; 
-  images?: string[]; 
+  body?: string;
+  images?: string[];
   source?: 'Local' | 'GitHub' | 'Cloud' | 'system' | string;
-  links?: string[]; 
-  date?: string; 
+  links?: string[];
+  date?: string;
   label?: 'Course Material' | 'Syllabus' | 'Short Note' | string;
   major?: 'CSE' | 'Software' | 'Both';
   githubUrl?: string;
@@ -40,8 +49,8 @@ export interface Note {
 
 export interface Byte {
   id: string;
-  topic: string; // The Subject/Course name
-  sub_topic?: string; // The Sub-topic (e.g. Deadlock)
+  topic: string;
+  sub_topic?: string;
   title: string;
   content: string;
   images?: string[];
@@ -54,282 +63,155 @@ export interface Byte {
   githubUrl?: string;
 }
 
+export interface StudyDocument {
+  id: string;
+  title: string;
+  topic: string;
+  major: string;
+  file_url: string;
+  storage_path?: string;
+  file_size: number;
+  created_at: string;
+}
+
 export type Topic = string;
 
-// --- Cache ---
+// --- Cache & Backend Status ---
 
 let questionsCache: Question[] | null = null;
 let notesCache: Note[] | null = null;
 let bytesCache: Byte[] | null = null;
+let backendOffline = !isSupabaseConfigured();
 
 const LOCAL_STORAGE_NOTES_KEY = 'cs_prep_custom_notes';
 const LOCAL_STORAGE_BYTES_KEY = 'cs_prep_custom_bytes';
 const LOCAL_STORAGE_COURSES_KEY = 'cs_prep_custom_courses';
 
-export const DEFAULT_COURSES = [
-  "Fundamentals of Programming",
-  "Data Structures & Algorithms",
-  "Object Oriented Programming",
-  "Database Systems",
-  "Fundamentals of Software Engineering",
-  "Microcomputer & Interfacing",
-  "Operating Systems",
-  "Digital Logic Design",
-  "Computer Architecture & Organization",
-  "Data Communication and Computer Networks",
-  "Computer Systems Security",
-  "Distributed Systems",
-  "Compiler Design",
-  "Introduction to Artificial Intelligence"
-];
-
-// --- Questions (Supabase ONLY) ---
-
-// Department groupings for exam organization
-export const DEPARTMENT_SOURCES: Record<string, string[]> = {
-  "Accounting And Finance": [
-    "Accounting And Finance 2015",
-    "Accounting And Finance 2016",
-    "Accounting And Finance 2017",
-  ],
-  "Adult Education And Community Development": [
-    "Adult Education And Community Development 2015",
-  ],
-  "Afaan Oromo And Literature Exit Exam": [
-    "Afaan Oromo And Literature Exit Exam 2015",
-    "Afaan Oromo And Literature Exit Exam 2016",
-  ],
-  "Agricultural Economics": [
-    "Agricultural Economics 2015",
-    "Agricultural Economics 2016",
-  ],
-  "Amharic Language And Literature": [
-    "Amharic Language And Literature 2015",
-    "Amharic Language And Literature 2016",
-  ],
-  "Animal And Range Science": [
-    "Animal And Range Science 2015",
-    "Animal And Range Science 2016",
-  ],
-  "Architecture": [
-    "Architecture 2015",
-    "Architecture 2016",
-  ],
-  "Biology": [
-    "Biology 2015",
-    "Biology 2016",
-  ],
-  "Chemical Engineering": [
-    "Chemical Engineering 2016",
-  ],
-  "Chemistry": [
-    "Chemistry 2015",
-    "Chemistry 2016",
-  ],
-  "Civil Engineering": [
-    "Civil Engineering 2015",
-    "Civil Engineering 2016",
-  ],
-  "Computer Science": [
-    "Archived Exams",
-    "Computer Science 2015",
-    "Computer Science 2016",
-    "Exit Exam 2015",
-    "Exit Exam 2016 (Jan)",
-    "Exit Exam 2017",
-    "Exit Exam 2017 (Jan)",
-    "Exit Exam 2018 (mid semester)",
-  ],
-  "Construction Technology And Management": [
-    "Construction Technology And Management 2015",
-    "Construction Technology And Management 2016",
-  ],
-  "Cooperative Business Management": [
-    "Cooperative Business Management 2015",
-  ],
-  "Developmental Economics": [
-    "Developmental Economics 2015",
-    "Developmental Economics 2016",
-  ],
-  "Economics": [
-    "Economics 2015",
-    "Economics 2016",
-  ],
-  "Economics And Management": [
-    "Economics And Management 2016",
-  ],
-  "Educational Planning And Management": [
-    "Educational Planning And Management 2016",
-  ],
-  "Electrical And Computer Engineering": [
-    "Electrical And Computer Engineering 2015",
-    "Electrical And Computer Engineering 2016",
-  ],
-  "English": [
-    "English 2015",
-    "English 2016",
-  ],
-  "Environmental Science": [
-    "Environmental Science 2015",
-    "Environmental Science 2016",
-  ],
-  "Forestry": [
-    "Forestry 2015",
-    "Forestry 2016",
-  ],
-  "Geography And Environmental": [
-    "Geography And Environmental 2015",
-    "Geography And Environmental 2016",
-  ],
-  "History": [
-    "History 2016",
-  ],
-  "Information Science": [
-    "Information Science 2015",
-    "Information Science 2016",
-  ],
-  "Information Systems": [
-    "Information Systems 2015",
-    "Information Systems 2016",
-  ],
-  "Information Technology": [
-    "Information Technology 2015 Model",
-    "Information Technology 2015",
-    "Information Technology 2016 Model",
-    "Information Technology 2016",
-  ],
-  "Journalism": [
-    "Journalism 2015",
-    "Journalism 2016",
-  ],
-  "Law": [
-    "Law 2015",
-    "Law 2016",
-  ],
-  "Life Long Learning And Community Development": [
-    "Life Long Learning And Community Development 2015",
-  ],
-  "Management": [
-    "Management 2015",
-    "Management 2016",
-  ],
-  "Manufacturing Engineering": [
-    "Manufacturing Engineering 2015",
-    "Manufacturing Engineering 2016",
-    "Manufacturing Engineering 2017",
-  ],
-  "Marketing Management": [
-    "Marketing Management 2015",
-    "Marketing Management 2016",
-  ],
-  "Mathematics": [
-    "Mathematics 2015",
-    "Mathematics 2016",
-  ],
-  "Mechanical Engineering": [
-    "Mechanical Engineering 2015",
-    "Mechanical Engineering 2016",
-  ],
-  "Natural Resource Management": [
-    "Natural Resource Management 2015",
-    "Natural Resource Management 2016",
-  ],
-  "Nursing": [
-    "Nursing 2015 Model",
-    "Nursing 2016 Model",
-    "Nursing 2016",
-  ],
-  "Pharmacy": [
-    "Pharmacy 2015",
-    "Pharmacy 2016",
-  ],
-  "Physics": [
-    "Physics 2015",
-    "Physics 2016",
-  ],
-  "Plant Science": [
-    "Plant Science 2015",
-    "Plant Science 2016",
-  ],
-  "Psychology": [
-    "Psychology 2015",
-    "Psychology 2016",
-  ],
-  "Public Health Officer": [
-    "Public Health Officer 2015",
-    "Public Health Officer 2016",
-  ],
-  "Sociology": [
-    "Sociology 2015",
-    "Sociology 2016",
-  ],
-  "Software Engineering": [
-    "Software Engineering 2015 Model",
-    "Software Engineering 2015",
-    "Software Engineering 2016 Model",
-  ],
-  "Sport Science": [
-    "Sport Science 2015",
-    "Sport Science 2016",
-  ],
-  "Statistics": [
-    "Statistics 2015",
-    "Statistics 2016",
-  ],
-  "Tourism And Hotel Management": [
-    "Tourism And Hotel Management 2015",
-    "Tourism And Hotel Management 2016",
-  ],
-  "Veterinary Medicine": [
-    "Veterinary Medicine 2015",
-    "Veterinary Medicine 2016",
-  ],
-  "Water Resource And Irrigation Engineering": [
-    "Water Resource And Irrigation Engineering 2015",
-  ],
-};
-
-export function getDepartmentFromSource(source: string): string {
-  for (const [dept, sources] of Object.entries(DEPARTMENT_SOURCES)) {
-    if (sources.includes(source)) return dept;
-  }
-  return 'Other';
+export function isBackendOffline(): boolean {
+  return backendOffline || !isSupabaseConfigured();
 }
 
-export function invalidateQuestionsCache() {
+export function invalidateQuestionsCache(): void {
   questionsCache = null;
 }
+
+export function invalidateNotesCache(): void {
+  notesCache = null;
+}
+
+export function invalidateBytesCache(): void {
+  bytesCache = null;
+}
+
+export function invalidateAllContentCaches(): void {
+  questionsCache = null;
+  notesCache = null;
+  bytesCache = null;
+}
+
+function normalizeQuestionRow(q: Record<string, unknown>): Question {
+  const diffRaw = typeof q.difficulty === 'string' ? q.difficulty.toLowerCase() : 'medium';
+  const difficulty: 'easy' | 'medium' | 'hard' =
+    diffRaw === 'easy' || diffRaw === 'hard' ? diffRaw : 'medium';
+
+  return {
+    id: String(q.id || ''),
+    question: String(q.question || ''),
+    options: Array.isArray(q.options) ? q.options.map(String) : [],
+    answer: String(q.answer || ''),
+    explanation: String(q.explanation || ''),
+    topic: String(q.topic || 'General'),
+    difficulty,
+    source: String(q.source || 'Manual'),
+    major: typeof q.major === 'string' ? q.major : undefined,
+    sub_type: typeof q.sub_type === 'string' ? q.sub_type : undefined,
+    year:
+      typeof q.year === 'string' || typeof q.year === 'number'
+        ? q.year
+        : undefined,
+    course: typeof q.course === 'string' ? q.course : undefined,
+    chapter: typeof q.chapter === 'string' ? q.chapter : undefined,
+    imageUrl:
+      typeof q.imageUrl === 'string'
+        ? q.imageUrl
+        : typeof q.image_url === 'string'
+          ? q.image_url
+          : undefined,
+    created_at: typeof q.created_at === 'string' ? q.created_at : undefined,
+  };
+}
+
+async function fetchStaticJson<T>(relativeUrl: string): Promise<T[]> {
+  if (typeof window === 'undefined') return [];
+  try {
+    const res = await fetch(relativeUrl);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? (data as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function fetchAllSupabaseQuestions(): Promise<{ rows: Question[]; ok: boolean }> {
+  if (!isSupabaseConfigured()) {
+    backendOffline = true;
+    return { rows: [], ok: false };
+  }
+
+  const pageSize = 1000;
+  const allRows: Question[] = [];
+  let offset = 0;
+
+  try {
+    while (true) {
+      const { data, error } = await withSupabaseTimeout(
+        supabase
+          .from('questions')
+          .select('*')
+          .range(offset, offset + pageSize - 1),
+        4500,
+      );
+
+      if (error) {
+        console.warn('Supabase questions unavailable, using offline data:', error.message);
+        backendOffline = true;
+        return { rows: [], ok: false };
+      }
+
+      const batch = (data || []).map(row => normalizeQuestionRow(row as Record<string, unknown>));
+      allRows.push(...batch);
+
+      if (batch.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    backendOffline = false;
+    return { rows: allRows, ok: true };
+  } catch (err) {
+    console.warn('Supabase questions request timed out/failed:', err);
+    backendOffline = true;
+    return { rows: [], ok: false };
+  }
+}
+
+// --- Questions (Supabase + Static Fallback) ---
 
 export async function getQuestions(): Promise<Question[]> {
   if (questionsCache) return questionsCache;
 
-  try {
-    const { data, error } = await supabase
-      .from('questions')
-      .select('*');
+  const [staticRaw, remote] = await Promise.all([
+    fetchStaticJson<Record<string, unknown>>('/data/questions.json'),
+    fetchAllSupabaseQuestions(),
+  ]);
 
-    if (error) {
-      console.error('Failed to load questions from Supabase:', error.message, error.details, error.hint);
-      return [];
-    }
+  const staticQuestions = staticRaw.map(normalizeQuestionRow);
+  const merged = [...staticQuestions, ...remote.rows];
+  const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
 
-    questionsCache = (data || []).map(q => ({
-      id: q.id,
-      question: q.question,
-      options: q.options,
-      answer: q.answer,
-      explanation: q.explanation || '',
-      topic: q.topic,
-      difficulty: q.difficulty || 'medium',
-      source: q.source || 'Manual',
-      created_at: q.created_at,
-    }));
-
-    return questionsCache;
-  } catch (error) {
-    console.error('Failed to load questions:', error);
-    return [];
-  }
+  // Cache results so repeated navigation is instant; UI can call invalidateQuestionsCache() to retry cloud
+  questionsCache = unique;
+  return unique;
 }
 
 export async function getTopics(): Promise<Topic[]> {
@@ -360,137 +242,146 @@ export async function getQuestionsByFilter(filters: {
 
 export async function getRandomQuestions(count: number): Promise<Question[]> {
   const questions = await getQuestions();
-  const shuffled = [...questions].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, count);
+  return shuffleArray(questions).slice(0, count);
 }
 
-// --- Notes (Supabase + localStorage + static, unchanged) ---
+// --- Local Custom Storage Helpers ---
 
 function getCustomNotes(): Note[] {
   if (typeof window === 'undefined') return [];
   try {
     const data = localStorage.getItem(LOCAL_STORAGE_NOTES_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch { return []; }
+    return data ? (JSON.parse(data) as Note[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 function getCustomBytes(): Byte[] {
   if (typeof window === 'undefined') return [];
   try {
     const data = localStorage.getItem(LOCAL_STORAGE_BYTES_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch { return []; }
+    return data ? (JSON.parse(data) as Byte[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 export function getCustomCourses(): string[] {
   if (typeof window === 'undefined') return [];
   try {
     const data = localStorage.getItem(LOCAL_STORAGE_COURSES_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch { return []; }
+    return data ? (JSON.parse(data) as string[]) : [];
+  } catch {
+    return [];
+  }
 }
 
-export async function getCourses(): Promise<string[]> {
-  let localFileCourses: string[] = [];
-  try {
-    const res = await fetch('/data/courses.json');
-    if (res.ok) {
-      localFileCourses = await res.json();
-    }
-  } catch {
-    // Ignore fetch error if file doesn't exist
-  }
-
-  let dbCourses: string[] = [];
-  try {
-    const { data, error } = await supabase.from('courses').select('name');
-    if (!error && data) {
-      dbCourses = data.map((c: { name: string }) => c.name);
-    }
-  } catch {
-    // Ignore database errors
-  }
-
-  const custom = getCustomCourses();
-  const all = Array.from(new Set([...DEFAULT_COURSES, ...custom, ...localFileCourses, ...dbCourses]));
-  return all.sort();
-}
-
-export function saveCustomNote(note: Note) {
+export function saveCustomNote(note: Note): void {
+  if (typeof window === 'undefined') return;
   const current = getCustomNotes();
   const updated = [...current.filter(n => n.id !== note.id), note];
   localStorage.setItem(LOCAL_STORAGE_NOTES_KEY, JSON.stringify(updated));
   notesCache = null;
 }
 
-export function saveCustomByte(byte: Byte) {
+export function saveCustomByte(byte: Byte): void {
+  if (typeof window === 'undefined') return;
   const current = getCustomBytes();
   const updated = [...current.filter(b => b.id !== byte.id), byte];
   localStorage.setItem(LOCAL_STORAGE_BYTES_KEY, JSON.stringify(updated));
   bytesCache = null;
 }
 
-export function deleteCustomNote(noteId: string) {
+export function deleteCustomNote(noteId: string): void {
+  if (typeof window === 'undefined') return;
   const current = getCustomNotes();
   const updated = current.filter(n => n.id !== noteId);
   localStorage.setItem(LOCAL_STORAGE_NOTES_KEY, JSON.stringify(updated));
   notesCache = null;
 }
 
-export function deleteCustomByte(byteId: string) {
+export function deleteCustomByte(byteId: string): void {
+  if (typeof window === 'undefined') return;
   const current = getCustomBytes();
   const updated = current.filter(b => b.id !== byteId);
   localStorage.setItem(LOCAL_STORAGE_BYTES_KEY, JSON.stringify(updated));
   bytesCache = null;
 }
 
-export function saveCustomCourse(courseName: string) {
+export function saveCustomCourse(courseName: string): void {
+  if (typeof window === 'undefined') return;
   const current = getCustomCourses();
   if (!current.includes(courseName)) {
-    const updated = [...current, courseName];
-    localStorage.setItem(LOCAL_STORAGE_COURSES_KEY, JSON.stringify(updated));
+    localStorage.setItem(LOCAL_STORAGE_COURSES_KEY, JSON.stringify([...current, courseName]));
   }
 }
 
-export function invalidateNotesCache() { notesCache = null; }
-export function invalidateBytesCache() { bytesCache = null; }
+// --- Courses, Notes, Bytes & Documents ---
+
+export async function getCourses(): Promise<string[]> {
+  const localFileCourses = await fetchStaticJson<string>('/data/courses.json');
+
+  let dbCourses: string[] = [];
+  if (isSupabaseConfigured()) {
+    try {
+      const { data, error } = await withSupabaseTimeout(
+        supabase.from('courses').select('name'),
+        4000,
+      );
+      if (!error && data) {
+        dbCourses = data.map((c: { name: string }) => c.name);
+        backendOffline = false;
+      } else if (error) {
+        backendOffline = true;
+      }
+    } catch {
+      backendOffline = true;
+    }
+  }
+
+  const custom = getCustomCourses();
+  return Array.from(
+    new Set([...DEFAULT_COURSES, ...custom, ...localFileCourses, ...dbCourses]),
+  ).sort();
+}
 
 export async function getNotes(): Promise<Note[]> {
   if (notesCache) return notesCache;
 
-  let systemData: Note[] = [];
-  try {
-    const res = await fetch('/data/notes.json');
-    if (res.ok) {
-      systemData = await res.json();
-    }
-  } catch (error) {
-    console.warn('Failed to fetch notes.json:', error);
-  }
-
+  const systemData = await fetchStaticJson<Note>('/data/notes.json');
   const customData = getCustomNotes();
 
   let supabaseData: Note[] = [];
-  try {
-    const { data, error } = await supabase.from('notes').select('*');
-    if (!error && data) {
-      supabaseData = data.map(n => ({
-        ...n,
-        githubUrl: n.github_url,
-        videoUrl: n.video_url,
-        videoUrls: n.video_urls,
-      }));
-    } else if (error) {
-      console.warn('Supabase notes error:', error.message);
+  if (isSupabaseConfigured()) {
+    try {
+      const { data, error } = await withSupabaseTimeout(
+        supabase.from('notes').select('*'),
+        4500,
+      );
+      if (!error && data) {
+        supabaseData = data.map(n => ({
+          ...(n as Note),
+          githubUrl: n.github_url,
+          videoUrl: n.video_url,
+          videoUrls: n.video_urls,
+        }));
+        backendOffline = false;
+      } else if (error) {
+        console.warn('Supabase notes error:', error.message);
+        backendOffline = true;
+      }
+    } catch (dbErr) {
+      console.warn('Supabase notes fetch timed out/failed:', dbErr);
+      backendOffline = true;
     }
-  } catch (dbErr) {
-    console.warn('Supabase notes fetch crashed:', dbErr);
   }
 
+  // Custom local edits take precedence over static & stale cloud snapshots
   const merged = [
     ...systemData.map(n => ({ ...n, source: n.source || ('system' as const) })),
-    ...customData,
     ...supabaseData,
+    ...customData,
   ];
   const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
   notesCache = unique;
@@ -500,52 +391,79 @@ export async function getNotes(): Promise<Note[]> {
 export async function getBytes(): Promise<Byte[]> {
   if (bytesCache) return bytesCache;
 
-  let systemData: Byte[] = [];
-  try {
-    const res = await fetch('/data/bytes.json');
-    if (res.ok) {
-      systemData = await res.json();
-    }
-  } catch (error) {
-    console.warn('Failed to fetch bytes.json:', error);
-  }
-
+  const systemData = await fetchStaticJson<Byte>('/data/bytes.json');
   const customData = getCustomBytes();
 
   let supabaseData: Byte[] = [];
-  try {
-    const { data, error } = await supabase.from('bytes').select('*');
-    if (!error && data) {
-      supabaseData = data.map(b => ({
-        ...b,
-        videoUrl: b.video_url,
-        videoUrls: b.video_urls || (b.video_url ? [b.video_url] : []),
-        relatedQuestionIds: b.related_question_ids,
-        githubUrl: b.github_url,
-        sub_topic: b.sub_topic,
-      }));
-    } else if (error) {
-      console.warn('Supabase bytes error:', error.message);
+  if (isSupabaseConfigured()) {
+    try {
+      const { data, error } = await withSupabaseTimeout(
+        supabase.from('bytes').select('*'),
+        4500,
+      );
+      if (!error && data) {
+        supabaseData = data.map(b => ({
+          ...(b as Byte),
+          videoUrl: b.video_url,
+          videoUrls: b.video_urls || (b.video_url ? [b.video_url] : []),
+          relatedQuestionIds: b.related_question_ids,
+          githubUrl: b.github_url,
+          sub_topic: b.sub_topic,
+        }));
+        backendOffline = false;
+      } else if (error) {
+        console.warn('Supabase bytes error:', error.message);
+        backendOffline = true;
+      }
+    } catch (dbErr) {
+      console.warn('Supabase bytes fetch timed out/failed:', dbErr);
+      backendOffline = true;
     }
-  } catch (dbErr) {
-    console.warn('Supabase bytes fetch crashed:', dbErr);
   }
 
   const merged = [
     ...systemData.map(b => ({
       ...b,
       videoUrls: b.videoUrls || (b.videoUrl ? [b.videoUrl] : []),
-      source: b.source || ('system' as const)
+      source: b.source || ('system' as const),
+    })),
+    ...supabaseData.map(b => ({
+      ...b,
+      videoUrls: b.videoUrls || (b.videoUrl ? [b.videoUrl] : []),
     })),
     ...customData.map(b => ({
       ...b,
-      videoUrls: b.videoUrls || (b.videoUrl ? [b.videoUrl] : [])
+      videoUrls: b.videoUrls || (b.videoUrl ? [b.videoUrl] : []),
     })),
-    ...supabaseData,
   ];
   const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
   bytesCache = unique;
   return unique;
+}
+
+export async function getDocuments(): Promise<{ documents: StudyDocument[]; offline: boolean }> {
+  if (!isSupabaseConfigured()) {
+    backendOffline = true;
+    return { documents: [], offline: true };
+  }
+
+  try {
+    const { data, error } = await withSupabaseTimeout(
+      supabase.from('documents').select('*').order('created_at', { ascending: false }),
+      4500,
+    );
+    if (error) {
+      console.warn('Supabase documents error:', error.message);
+      backendOffline = true;
+      return { documents: [], offline: true };
+    }
+    backendOffline = false;
+    return { documents: (data || []) as StudyDocument[], offline: false };
+  } catch (err) {
+    console.warn('Supabase documents request timed out/failed:', err);
+    backendOffline = true;
+    return { documents: [], offline: true };
+  }
 }
 
 export async function getNotesByTopic(topic: string): Promise<Note[]> {
