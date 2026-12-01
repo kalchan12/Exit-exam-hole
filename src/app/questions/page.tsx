@@ -1,51 +1,470 @@
 'use client';
 
-import { useState } from 'react';
-import { useMounted } from '@/hooks/useMounted';
+import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { getProgress } from '@/lib/progressManager';
-import { ChevronLeft, Zap } from 'lucide-react';
-import { BACK_LINK_CLASSES } from '@/lib/constants/exam';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { useMounted } from '@/hooks/useMounted';
+import { getQuestions, isBackendOffline, type Question } from '@/lib/dataLoader';
+import {
+  getProgress,
+  recordAnswer,
+  syncProgressToRemote,
+  PROGRESS_UPDATED_EVENT,
+  type ProgressState,
+} from '@/lib/progressManager';
+import { updateTopicAccuracy } from '@/lib/gamification';
+import { useAuth } from '@/components/AuthProvider';
+import { shuffleArray } from '@/lib/utils';
+import { toSafeImageUrl } from '@/lib/sanitizeUrl';
+import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Zap,
+  Shuffle,
+  Check,
+  X as XIcon,
+  RotateCcw,
+  Filter,
+  WifiOff,
+} from 'lucide-react';
+import { BACK_LINK_CLASSES, DIFFICULTY_COLORS } from '@/lib/constants/exam';
 
-export default function QuestionsPage() {
+type PracticeMode = 'all' | 'unanswered' | 'missed';
+
+function PracticeContent() {
   const mounted = useMounted();
-  const [progress] = useState(() => getProgress());
+  const searchParams = useSearchParams();
+  const initialTopic = searchParams.get('topic') || 'all';
+  const { user } = useAuth();
 
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [progress, setProgress] = useState<ProgressState>(() => getProgress());
 
-  if (!mounted) return null;
+  const [selectedTopic, setSelectedTopic] = useState<string>(initialTopic);
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
+  const [selectedSource, setSelectedSource] = useState<string>('all');
+  const [practiceMode, setPracticeMode] = useState<PracticeMode>('all');
+  const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedTopic(initialTopic);
+    setCurrentIndex(0);
+    setSelectedChoice(null);
+  }, [initialTopic]);
+
+  useEffect(() => {
+    const syncLocal = () => setProgress(getProgress());
+    syncLocal();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncLocal);
+    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, syncLocal);
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    getQuestions().then(qs => {
+      setQuestions(qs);
+      setOfflineMode(isBackendOffline());
+      setLoading(false);
+    });
+  }, []);
+
+  const topics = useMemo(
+    () => Array.from(new Set(questions.map(q => q.topic))).sort(),
+    [questions],
+  );
+  const sources = useMemo(
+    () => Array.from(new Set(questions.map(q => q.source))).sort(),
+    [questions],
+  );
+
+  const missedCount = useMemo(
+    () =>
+      questions.filter(
+        q => progress.answeredQuestions[q.id] && !progress.correctAnswers[q.id],
+      ).length,
+    [questions, progress],
+  );
+
+  const filteredQuestions = useMemo(() => {
+    let list = questions.filter(q => {
+      if (selectedTopic !== 'all' && q.topic !== selectedTopic) return false;
+      if (selectedDifficulty !== 'all' && q.difficulty !== selectedDifficulty) return false;
+      if (selectedSource !== 'all' && q.source !== selectedSource) return false;
+      if (practiceMode === 'unanswered' && progress.answeredQuestions[q.id]) return false;
+      if (
+        practiceMode === 'missed' &&
+        (!progress.answeredQuestions[q.id] || progress.correctAnswers[q.id])
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (shuffledOrder) {
+      const rank = new Map(shuffledOrder.map((id, idx) => [id, idx]));
+      list = [...list].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+    }
+
+    return list;
+  }, [
+    questions,
+    selectedTopic,
+    selectedDifficulty,
+    selectedSource,
+    practiceMode,
+    progress,
+    shuffledOrder,
+  ]);
+
+  const safeIndex = Math.min(currentIndex, Math.max(0, filteredQuestions.length - 1));
+  const currentQuestion = filteredQuestions[safeIndex];
+
+  const handleSelectOption = useCallback(
+    (option: string) => {
+      if (!currentQuestion || selectedChoice !== null) return;
+      setSelectedChoice(option);
+      const isCorrect = option === currentQuestion.answer;
+      const updated = recordAnswer(currentQuestion.id, isCorrect, currentQuestion.topic);
+      updateTopicAccuracy(currentQuestion.topic, isCorrect);
+      setProgress(updated);
+      if (user) syncProgressToRemote(user.id);
+    },
+    [currentQuestion, selectedChoice, user],
+  );
+
+  const goToIndex = (nextIdx: number) => {
+    setCurrentIndex(nextIdx);
+    setSelectedChoice(null);
+  };
+
+  const handleShuffle = () => {
+    const ids = shuffleArray(filteredQuestions.map(q => q.id));
+    setShuffledOrder(ids);
+    goToIndex(0);
+  };
+
+  const resetFilters = () => {
+    setSelectedTopic('all');
+    setSelectedDifficulty('all');
+    setSelectedSource('all');
+    setPracticeMode('all');
+    setShuffledOrder(null);
+    goToIndex(0);
+  };
+
+  if (!mounted || loading) return <PageSkeleton />;
+
+  const extraImage =
+    currentQuestion?.imageUrl && !currentQuestion.question.includes(currentQuestion.imageUrl)
+      ? toSafeImageUrl(currentQuestion.imageUrl)
+      : null;
 
   return (
-    <div className="space-y-8 py-4">
-      <Link 
-        href="/dashboard" 
-        className={BACK_LINK_CLASSES}
-      >
-        <ChevronLeft className="w-4 h-4" />
-        Return to Dashboard
-      </Link>
-
-      <div className="flex flex-col items-center text-center gap-5 py-16">
-        <div className="text-5xl mb-2 opacity-60">📝</div>
-        <h1 className="text-headline-2xl sm:text-headline-3xl font-bold text-on-surface tracking-tight">
-          Practice <span className="text-gradient">Questions</span>
-        </h1>
-        <p className="text-body-base text-on-surface-variant max-w-md">
-          Practice questions are not available yet. Head over to the Exam section to practice with authentic exit exam questions.
-        </p>
-        <Link
-          href="/exam"
-          className="btn-primary"
-        >
-          Go to Exams
+    <div className="max-w-5xl mx-auto space-y-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Link href="/dashboard" className={BACK_LINK_CLASSES}>
+          <ChevronLeft className="w-4 h-4" />
+          Return to Dashboard
         </Link>
-        <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-surface-container border border-outline-variant mt-4">
-          <Zap className="w-4 h-4 text-primary" />
-          <div>
-            <span className="text-sm font-bold text-on-surface tabular-nums">{progress.xp.toLocaleString()}</span>
-            <span className="text-label-xs text-on-surface-variant block leading-tight">XP</span>
+
+        <div className="flex items-center gap-3">
+          {offlineMode && (
+            <span className="inline-flex items-center gap-1.5 text-label-xs text-tertiary bg-tertiary-fixed-dim/20 px-3 py-1 rounded-full">
+              <WifiOff className="w-3.5 h-3.5" /> Offline Bank
+            </span>
+          )}
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-surface-container border border-outline-variant">
+            <Zap className="w-4 h-4 text-primary" />
+            <span className="text-sm font-bold text-on-surface tabular-nums">
+              {progress.xp.toLocaleString()} XP
+            </span>
           </div>
         </div>
       </div>
+
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-headline-2xl font-bold text-on-surface tracking-tight">
+            Practice &amp; <span className="text-gradient">Mistake Trainer</span>
+          </h1>
+          <p className="text-body-base text-on-surface-variant mt-1">
+            Untimed topic drills with instant explanations and targeted review for missed questions.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(['all', 'unanswered', 'missed'] as PracticeMode[]).map(mode => (
+            <button
+              key={mode}
+              onClick={() => {
+                setPracticeMode(mode);
+                goToIndex(0);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-label-xs font-bold transition-all border ${
+                practiceMode === mode
+                  ? 'bg-primary text-on-primary border-primary shadow-sm'
+                  : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'
+              }`}
+            >
+              {mode === 'all'
+                ? 'All Questions'
+                : mode === 'unanswered'
+                  ? 'Unanswered'
+                  : `Missed (${missedCount})`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Filters Bar */}
+      <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+        <div>
+          <label className="label-text flex items-center gap-1.5" htmlFor="practice-topic">
+            <Filter className="w-3.5 h-3.5" /> Topic
+          </label>
+          <select
+            id="practice-topic"
+            value={selectedTopic}
+            onChange={e => {
+              setSelectedTopic(e.target.value);
+              goToIndex(0);
+            }}
+            className="input-field text-label-sm"
+          >
+            <option value="all">All Topics ({topics.length})</option>
+            {topics.map(t => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="label-text" htmlFor="practice-difficulty">
+            Difficulty
+          </label>
+          <select
+            id="practice-difficulty"
+            value={selectedDifficulty}
+            onChange={e => {
+              setSelectedDifficulty(e.target.value);
+              goToIndex(0);
+            }}
+            className="input-field text-label-sm"
+          >
+            <option value="all">All Difficulties</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="label-text" htmlFor="practice-source">
+            Exam Source
+          </label>
+          <select
+            id="practice-source"
+            value={selectedSource}
+            onChange={e => {
+              setSelectedSource(e.target.value);
+              goToIndex(0);
+            }}
+            className="input-field text-label-sm"
+          >
+            <option value="all">All Sources</option>
+            {sources.map(s => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            onClick={handleShuffle}
+            disabled={filteredQuestions.length < 2}
+            className="btn-secondary flex-1 inline-flex items-center justify-center gap-2 text-label-sm disabled:opacity-50"
+          >
+            <Shuffle className="w-4 h-4" />
+            Shuffle
+          </button>
+          <button
+            onClick={resetFilters}
+            title="Reset filters"
+            aria-label="Reset filters"
+            className="btn-ghost px-3 border border-outline-variant"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Question Card */}
+      {currentQuestion ? (
+        <div className="card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-outline-variant">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="bg-primary-container text-on-primary-container px-3 py-1 rounded-full text-label-xs font-bold">
+                {safeIndex + 1} / {filteredQuestions.length}
+              </span>
+              <span className={DIFFICULTY_COLORS[currentQuestion.difficulty] || 'badge-medium'}>
+                {currentQuestion.difficulty}
+              </span>
+              <span className="badge-source">{currentQuestion.topic}</span>
+            </div>
+            <span className="text-label-xs text-on-surface-variant">{currentQuestion.source}</span>
+          </div>
+
+          <div className="text-body-lg text-on-surface prose prose-base max-w-none prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                img: ({ src, alt, ...props }) => {
+                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
+                  if (!safeSrc) return null;
+                  return (
+                    <img
+                      {...props}
+                      src={safeSrc}
+                      alt={alt || 'Question diagram'}
+                      className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant"
+                    />
+                  );
+                },
+              }}
+            >
+              {currentQuestion.question}
+            </ReactMarkdown>
+            {extraImage && (
+              <img
+                src={extraImage}
+                alt="Question diagram"
+                className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant"
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {currentQuestion.options.map((option, idx) => {
+              const revealed = selectedChoice !== null;
+              const isSelected = selectedChoice === option;
+              const isCorrect = option === currentQuestion.answer;
+
+              let btnClass =
+                'flex items-center gap-4 p-4 rounded-xl border text-left transition-all ';
+              let circleClass =
+                'w-7 h-7 rounded-full border-2 flex items-center justify-center text-label-xs font-bold shrink-0 ';
+
+              if (revealed) {
+                if (isCorrect) {
+                  btnClass += 'border-secondary bg-secondary-fixed-dim/15';
+                  circleClass += 'border-secondary bg-secondary text-on-secondary';
+                } else if (isSelected) {
+                  btnClass += 'border-error bg-error-container/20';
+                  circleClass += 'border-error bg-error text-on-error';
+                } else {
+                  btnClass += 'border-outline-variant bg-surface-container-lowest opacity-60';
+                  circleClass += 'border-outline text-on-surface-variant';
+                }
+              } else {
+                btnClass +=
+                  'border-outline-variant bg-surface-container-lowest hover:border-primary hover:shadow-sm cursor-pointer';
+                circleClass += 'border-outline text-on-surface-variant';
+              }
+
+              return (
+                <button
+                  key={idx}
+                  onClick={() => handleSelectOption(option)}
+                  disabled={revealed}
+                  className={btnClass}
+                >
+                  <div className={circleClass}>
+                    {revealed && isCorrect ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : revealed && isSelected && !isCorrect ? (
+                      <XIcon className="w-3.5 h-3.5" />
+                    ) : (
+                      String.fromCharCode(65 + idx)
+                    )}
+                  </div>
+                  <span className="text-body-base text-on-surface">
+                    {option.replace(/^[A-Z]\)\s?/, '')}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedChoice !== null && (
+            <div className="p-5 rounded-xl bg-primary-container/20 border border-primary/20 space-y-2 animate-in fade-in">
+              <div className="flex items-center justify-between">
+                <span className="text-label-xs font-bold text-primary uppercase tracking-wider">
+                  {selectedChoice === currentQuestion.answer ? 'Correct!' : 'Explanation'}
+                </span>
+              </div>
+              <div className="text-body-base text-on-surface-variant prose prose-sm max-w-none prose-p:text-on-surface-variant">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {currentQuestion.explanation || `Correct answer: ${currentQuestion.answer}`}
+                </ReactMarkdown>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-4 border-t border-outline-variant">
+            <button
+              onClick={() => goToIndex(Math.max(0, safeIndex - 1))}
+              disabled={safeIndex === 0}
+              className="btn-secondary inline-flex items-center gap-2 text-label-sm disabled:opacity-40"
+            >
+              <ChevronLeft className="w-4 h-4" /> Previous
+            </button>
+            <button
+              onClick={() => goToIndex(Math.min(filteredQuestions.length - 1, safeIndex + 1))}
+              disabled={safeIndex >= filteredQuestions.length - 1}
+              className="btn-primary inline-flex items-center gap-2 text-label-sm disabled:opacity-40"
+            >
+              Next Question <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="card p-12 text-center space-y-4">
+          <div className="text-4xl">🎯</div>
+          <h2 className="text-headline-xl-mobile font-bold text-on-surface">
+            {practiceMode === 'missed'
+              ? 'No missed questions to review!'
+              : 'No questions match these filters'}
+          </h2>
+          <p className="text-body-base text-on-surface-variant max-w-md mx-auto">
+            {practiceMode === 'missed'
+              ? 'Great job — switch back to All Questions or take a timed mock exam to keep testing yourself.'
+              : 'Try clearing one of your filters to see matching questions.'}
+          </p>
+          <button onClick={resetFilters} className="btn-primary">
+            Reset Filters
+          </button>
+        </div>
+      )}
     </div>
+  );
+}
+
+export default function QuestionsPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <PracticeContent />
+    </Suspense>
   );
 }

@@ -4,21 +4,36 @@ import { useState, useEffect, useMemo } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { getQuestions, type Question } from '@/lib/dataLoader';
-import { getProgress, syncOnLogin, onSyncStatus, type ProgressState } from '@/lib/progressManager';
+import { getQuestions, isBackendOffline, type Question } from '@/lib/dataLoader';
+import {
+  getProgress,
+  syncOnLogin,
+  onSyncStatus,
+  PROGRESS_UPDATED_EVENT,
+  type ProgressState,
+} from '@/lib/progressManager';
 import {
   getLevel,
   calculateOverallAccuracy,
   getWeakTopics,
+  getDailyChallenge,
 } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function Dashboard() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const mounted = useMounted();
-  const { user, isGuest, loading: authLoading } = useAuth();
+  const { user, profile, isGuest, loading: authLoading } = useAuth();
   const [syncStatus, setSyncStatus] = useState<'syncing' | 'synced' | 'error' | 'idle'>('idle');
+  const [offlineMode, setOfflineMode] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -28,27 +43,35 @@ export default function Dashboard() {
   }, [user, isGuest, authLoading, router]);
 
   useEffect(() => {
-    getQuestions().then(setQuestions);
-    setProgress(getProgress());
+    const refreshLocal = () => setProgress(getProgress());
+    refreshLocal();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, refreshLocal);
+
+    getQuestions().then(qs => {
+      setQuestions(qs);
+      setOfflineMode(isBackendOffline());
+    });
+
+    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, refreshLocal);
   }, []);
 
   useEffect(() => {
     if (user) {
       onSyncStatus(setSyncStatus);
-      syncOnLogin(user.id).then((merged) => {
+      syncOnLogin(user.id).then(merged => {
         setProgress(merged);
       });
     } else {
       setSyncStatus('idle');
       onSyncStatus(null);
     }
+    return () => onSyncStatus(null);
   }, [user]);
 
   const levelInfo = useMemo(() => {
     if (!progress) return { level: 1, title: 'Beginner', nextLevelXP: 100, progress: 0 };
     return getLevel(progress.xp);
   }, [progress]);
-
 
   const weakTopics = useMemo(() => {
     if (!progress) return [];
@@ -59,6 +82,57 @@ export default function Dashboard() {
     if (!progress) return 0;
     return calculateOverallAccuracy(progress);
   }, [progress]);
+
+  const dailyChallengeStats = useMemo(() => {
+    const indices = getDailyChallenge(questions.length);
+    const total = indices.length || 5;
+    if (!progress || indices.length === 0) {
+      return { completed: 0, total };
+    }
+    const completed = indices.filter(idx => {
+      const q = questions[idx];
+      return q ? Boolean(progress.answeredQuestions[q.id]) : false;
+    }).length;
+    return { completed, total };
+  }, [questions, progress]);
+
+  const recentActivity = useMemo(() => {
+    if (!progress) return [];
+    const items: Array<{ title: string; subtitle: string; active: boolean }> = [];
+    const answeredCount = Object.keys(progress.answeredQuestions).length;
+    const notesCount = Object.keys(progress.completedNotes || {}).length;
+    const bytesCount = Object.keys(progress.completedBytes || {}).length;
+
+    if (progress.lastTopic) {
+      items.push({
+        title: `Practiced ${progress.lastTopic}`,
+        subtitle: progress.lastActiveDate ? `Last active ${progress.lastActiveDate}` : 'Recent session',
+        active: true,
+      });
+    }
+    if (answeredCount > 0) {
+      items.push({
+        title: `Solved ${answeredCount} question${answeredCount === 1 ? '' : 's'}`,
+        subtitle: `${overallAccuracy}% overall accuracy`,
+        active: false,
+      });
+    }
+    if (notesCount > 0 || bytesCount > 0) {
+      items.push({
+        title: `Completed ${notesCount} note${notesCount === 1 ? '' : 's'} & ${bytesCount} byte${bytesCount === 1 ? '' : 's'}`,
+        subtitle: `Rank: ${levelInfo.title} (Lvl ${levelInfo.level})`,
+        active: false,
+      });
+    }
+    if (items.length === 0) {
+      items.push({
+        title: 'Ready to start your prep',
+        subtitle: 'Take the Daily Challenge or browse Study Notes',
+        active: true,
+      });
+    }
+    return items.slice(0, 3);
+  }, [progress, overallAccuracy, levelInfo]);
 
   if (!mounted) {
     return (
@@ -72,15 +146,20 @@ export default function Dashboard() {
     );
   }
 
+  const displayName =
+    profile?.username || user?.user_metadata?.username || user?.email?.split('@')[0] || 'Explorer';
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Greeting & Streak */}
-      <div className="flex justify-between items-end">
+      <div className="flex flex-wrap justify-between items-end gap-4">
         <div>
           <h1 className="text-headline-xl-mobile md:text-headline-xl text-primary mb-1">
-            Good morning, {user?.user_metadata?.username || user?.email?.split('@')[0] || 'User'} 👋
+            {getTimeGreeting()}, {displayName} 👋
           </h1>
-          <p className="text-body-base text-on-surface-variant">Ready to crush today&apos;s goals?</p>
+          <p className="text-body-base text-on-surface-variant">
+            Ready to crush today&apos;s goals?
+          </p>
         </div>
         <div className="flex items-center gap-1 bg-tertiary-fixed text-on-tertiary-fixed-variant px-3 py-1.5 rounded-full text-label-sm shadow-sm border border-tertiary-fixed-dim/30">
           <svg className="w-4 h-4 text-tertiary" fill="currentColor" viewBox="0 0 24 24">
@@ -96,10 +175,12 @@ export default function Dashboard() {
         <div className="absolute -left-8 -bottom-8 w-48 h-48 bg-secondary-container/10 rounded-full blur-xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="text-on-primary dark:text-white">
-            <div className="text-label-sm uppercase tracking-wider text-on-primary/80 dark:text-white/80 mb-2">Current Level</div>
+            <div className="text-label-sm uppercase tracking-wider text-on-primary/80 dark:text-white/80 mb-2">
+              Current Level
+            </div>
             <div className="text-headline-3xl font-bold mb-1">{levelInfo.title}</div>
             <div className="text-body-base text-on-primary/90 dark:text-white/90 flex items-center gap-2">
-              <span>{progress?.xp || 0} XP Total</span>
+              <span>{(progress?.xp || 0).toLocaleString()} XP Total</span>
             </div>
           </div>
           <div className="w-full md:w-1/2 flex flex-col gap-2">
@@ -108,19 +189,23 @@ export default function Dashboard() {
               <span>{levelInfo.progress}%</span>
             </div>
             <div className="w-full h-2 bg-on-primary/20 dark:bg-white/20 rounded-full overflow-hidden">
-              <div className="h-full bg-white rounded-full transition-all duration-700" style={{ width: `${levelInfo.progress}%` }} />
+              <div
+                className="h-full bg-white rounded-full transition-all duration-700"
+                style={{ width: `${levelInfo.progress}%` }}
+              />
             </div>
             <div className="text-right text-label-sm text-on-primary/80 dark:text-white/80 mt-1">
-              → {levelInfo.title === 'Grandmaster' ? 'Max Level' : `${levelInfo.nextLevelXP - (progress?.xp || 0)} XP to next level`}
+              →{' '}
+              {levelInfo.title === 'Grandmaster'
+                ? 'Max Level'
+                : `${(levelInfo.nextLevelXP - (progress?.xp || 0)).toLocaleString()} XP to next level`}
             </div>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column (8/12) */}
         <div className="lg:col-span-8 flex flex-col gap-6">
-          {/* Daily Challenge & Stats Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Daily Challenge */}
             <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient border border-surface-variant flex flex-col justify-between">
@@ -132,31 +217,41 @@ export default function Dashboard() {
                   <h2 className="text-headline-xl-mobile md:text-headline-2xl">Daily Challenge</h2>
                 </div>
                 <div className="flex gap-2 mb-3">
-                  {[...Array(5)].map((_, i) => (
+                  {[...Array(dailyChallengeStats.total)].map((_, i) => (
                     <div
                       key={i}
-                      className={`w-4 h-4 rounded-full ${i < (progress?.streak || 0) % 5 ? 'bg-primary shadow-sm' : 'bg-surface-variant border border-outline-variant'}`}
+                      className={`w-4 h-4 rounded-full ${
+                        i < dailyChallengeStats.completed
+                          ? 'bg-primary shadow-sm'
+                          : 'bg-surface-variant border border-outline-variant'
+                      }`}
                     />
                   ))}
                 </div>
-                <p className="text-body-base text-on-surface-variant">5 questions · Resets midnight</p>
+                <p className="text-body-base text-on-surface-variant">
+                  {dailyChallengeStats.completed}/{dailyChallengeStats.total} completed today · Resets midnight
+                </p>
               </div>
               <Link
-                href="/exam"
+                href="/exam?mode=daily"
                 className="mt-6 w-full bg-primary text-on-primary text-label-sm font-medium rounded-lg py-2.5 hover:brightness-110 active:scale-[0.98] transition-all shadow-sm text-center block"
               >
-                Continue Challenge
+                {dailyChallengeStats.completed >= dailyChallengeStats.total
+                  ? 'Review Daily Challenge'
+                  : 'Start Daily Challenge'}
               </Link>
             </div>
 
-            {/* Stats Card */}
+            {/* Quick Stats */}
             <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient border border-surface-variant">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-headline-xl-mobile text-on-surface">Quick Stats</h3>
               </div>
               <div className="flex justify-around items-center py-4">
                 <div className="text-center">
-                  <div className="text-headline-2xl font-bold text-primary">{progress?.xp || 0}</div>
+                  <div className="text-headline-2xl font-bold text-primary">
+                    {(progress?.xp || 0).toLocaleString()}
+                  </div>
                   <div className="text-label-xs text-on-surface-variant uppercase tracking-wider">Total XP</div>
                 </div>
                 <div className="w-px h-12 bg-outline-variant" />
@@ -185,6 +280,16 @@ export default function Dashboard() {
                 </div>
                 <div className="text-label-sm text-on-surface font-bold">Mock Exam</div>
                 <div className="text-label-xs text-on-surface-variant mt-1">{questions.length} questions available</div>
+              </Link>
+
+              <Link href="/questions" className="bg-surface-container-lowest rounded-xl p-5 shadow-sm border border-surface-variant hover:shadow-ambient hover:border-primary-fixed-dim transition-all group">
+                <div className="w-10 h-10 rounded-lg bg-primary-fixed text-on-primary-fixed flex items-center justify-center mb-3">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div className="text-label-sm text-on-surface font-bold">Practice Trainer</div>
+                <div className="text-label-xs text-on-surface-variant mt-1">Topic drills &amp; mistakes</div>
               </Link>
 
               <Link href="/notes" className="bg-surface-container-lowest rounded-xl p-5 shadow-sm border border-surface-variant hover:shadow-ambient hover:border-primary-fixed-dim transition-all group">
@@ -218,7 +323,7 @@ export default function Dashboard() {
               </Link>
 
               <Link href="/progress" className="bg-surface-container-lowest rounded-xl p-5 shadow-sm border border-surface-variant hover:shadow-ambient hover:border-primary-fixed-dim transition-all group">
-                <div className="w-10 h-10 rounded-lg bg-primary-fixed text-on-primary-fixed flex items-center justify-center mb-3">
+                <div className="w-10 h-10 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center mb-3">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                   </svg>
@@ -226,21 +331,11 @@ export default function Dashboard() {
                 <div className="text-label-sm text-on-surface font-bold">Progress</div>
                 <div className="text-label-xs text-on-surface-variant mt-1">View detailed analytics</div>
               </Link>
-
-              <Link href="/stats" className="bg-surface-container-lowest rounded-xl p-5 shadow-sm border border-surface-variant hover:shadow-ambient hover:border-primary-fixed-dim transition-all group">
-                <div className="w-10 h-10 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center mb-3">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
-                  </svg>
-                </div>
-                <div className="text-label-sm text-on-surface font-bold">Global Stats</div>
-                <div className="text-label-xs text-on-surface-variant mt-1">Compare with peers</div>
-              </Link>
             </div>
           </div>
         </div>
 
-        {/* Right Column (4/12) */}
+        {/* Right Column */}
         <div className="lg:col-span-4 flex flex-col gap-6">
           {/* Weak Topics */}
           <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient border border-surface-variant">
@@ -250,28 +345,37 @@ export default function Dashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
               </svg>
             </div>
-            {weakTopics.length > 0 ? (
+            {weakTopics.length > 0 && progress ? (
               <div className="flex flex-col gap-5">
-                {weakTopics.slice(0, 3).map(topic => (
-                  <div key={topic}>
-                    <div className="flex justify-between text-label-sm mb-1 text-on-surface">
-                      <span>{topic}</span>
-                      <span className="text-error font-bold">&lt;50%</span>
-                    </div>
-                    <div className="w-full h-2 bg-error-container rounded-full overflow-hidden">
-                      <div className="h-full bg-error rounded-full" style={{ width: '35%' }} />
-                    </div>
-                  </div>
-                ))}
+                {weakTopics.slice(0, 3).map(topic => {
+                  const acc = progress.accuracyByTopic[topic] ?? 0;
+                  return (
+                    <Link
+                      key={topic}
+                      href={`/questions?topic=${encodeURIComponent(topic)}`}
+                      className="block group"
+                    >
+                      <div className="flex justify-between text-label-sm mb-1 text-on-surface">
+                        <span className="group-hover:text-primary transition-colors">{topic}</span>
+                        <span className="text-error font-bold">{acc}%</span>
+                      </div>
+                      <div className="w-full h-2 bg-error-container rounded-full overflow-hidden">
+                        <div className="h-full bg-error rounded-full" style={{ width: `${Math.max(acc, 6)}%` }} />
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             ) : (
-              <p className="text-sm text-on-surface-variant">No weak topics — keep up the great work!</p>
+              <p className="text-sm text-on-surface-variant">
+                No weak topics detected yet — keep practicing!
+              </p>
             )}
             <Link
               href="/questions"
               className="mt-6 w-full py-2 border border-outline-variant text-on-surface-variant rounded-lg text-label-sm hover:bg-surface-container-low transition-colors text-center block"
             >
-              Review Materials
+              Drill Practice Questions
             </Link>
           </div>
 
@@ -279,21 +383,17 @@ export default function Dashboard() {
           <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient border border-surface-variant flex-1">
             <h3 className="text-headline-xl-mobile text-on-surface mb-5">Recent Activity</h3>
             <div className="relative border-l-2 border-surface-variant ml-3 space-y-6">
-              <div className="relative pl-6">
-                <div className="absolute w-3 h-3 bg-primary rounded-full -left-[7px] top-1.5 border-2 border-surface-container-lowest" />
-                <div className="text-label-sm text-on-surface">Practicing {progress?.lastTopic || 'topics'}</div>
-                <div className="text-label-xs text-on-surface-variant mt-0.5">Recent activity</div>
-              </div>
-              <div className="relative pl-6">
-                <div className="absolute w-3 h-3 bg-surface-variant rounded-full -left-[7px] top-1.5 border-2 border-surface-container-lowest" />
-                <div className="text-label-sm text-on-surface">Earned &apos;Consistent&apos; Badge</div>
-                <div className="text-label-xs text-on-surface-variant mt-0.5">Keep your streak alive</div>
-              </div>
-              <div className="relative pl-6">
-                <div className="absolute w-3 h-3 bg-surface-variant rounded-full -left-[7px] top-1.5 border-2 border-surface-container-lowest" />
-                <div className="text-label-sm text-on-surface">Joined ExitPrep</div>
-                <div className="text-label-xs text-on-surface-variant mt-0.5">Account setup complete</div>
-              </div>
+              {recentActivity.map((item, idx) => (
+                <div key={idx} className="relative pl-6">
+                  <div
+                    className={`absolute w-3 h-3 rounded-full -left-[7px] top-1.5 border-2 border-surface-container-lowest ${
+                      item.active ? 'bg-primary' : 'bg-surface-variant'
+                    }`}
+                  />
+                  <div className="text-label-sm text-on-surface">{item.title}</div>
+                  <div className="text-label-xs text-on-surface-variant mt-0.5">{item.subtitle}</div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -302,18 +402,32 @@ export default function Dashboard() {
       {/* Sync Status Footer */}
       <footer className="flex flex-col md:flex-row items-center justify-between text-label-xs text-on-surface-variant pt-4 border-t border-outline-variant/50 text-center md:text-left gap-2">
         <p>
-          {user ? (
-            syncStatus === 'syncing' ? 'Syncing progress...' :
-            syncStatus === 'error' ? 'Sync error — will retry' :
-            'Progress synced to cloud'
-          ) : (
-            'Login to sync progress across devices'
-          )}
+          {offlineMode
+            ? 'Offline mode active — local progress & curated bank ready'
+            : user
+              ? syncStatus === 'syncing'
+                ? 'Syncing progress...'
+                : syncStatus === 'error'
+                  ? 'Cloud sync paused/unavailable — progress saved locally'
+                  : 'Progress synced to cloud'
+              : 'Guest Mode — progress saved locally in this browser'}
         </p>
         <div className="flex flex-wrap justify-center gap-4">
-          <span className="hover:text-on-surface cursor-pointer transition-colors">Privacy Policy</span>
-          <span className="hover:text-on-surface cursor-pointer transition-colors">Settings</span>
-          <span className="hover:text-on-surface cursor-pointer transition-colors">Support</span>
+          <Link href="/questions" className="hover:text-on-surface transition-colors">
+            Practice
+          </Link>
+          <Link href="/progress" className="hover:text-on-surface transition-colors">
+            Analytics
+          </Link>
+          {user ? (
+            <Link href="/profile" className="hover:text-on-surface transition-colors">
+              Profile
+            </Link>
+          ) : (
+            <Link href="/auth/login" className="hover:text-on-surface transition-colors">
+              Sign In
+            </Link>
+          )}
         </div>
       </footer>
     </div>
