@@ -2,174 +2,188 @@
 
 import fs from 'fs';
 import path from 'path';
+import { z } from 'zod';
 import { Byte, Note } from '@/lib/dataLoader';
+import { getAuthenticatedAdmin } from '@/lib/serverAuth';
 
-/**
- * Helper to get absolute path to a public/data file.
- */
-function getFilePath(filename: string): string {
+const NoteSchema = z.object({
+  id: z.string().min(1).max(200),
+  topic: z.string().min(1).max(200),
+  course: z.string().max(200).optional(),
+  title: z.string().min(1).max(300),
+  summary: z.string().max(5000).optional(),
+  key_points: z.array(z.string().max(1000)).optional(),
+  body: z.string().max(500_000).optional(),
+  images: z.array(z.string().max(2000)).optional(),
+  source: z.string().max(100).optional(),
+  links: z.array(z.string().max(2000)).optional(),
+  date: z.string().max(100).optional(),
+  label: z.string().max(100).optional(),
+  major: z.enum(['CSE', 'Software', 'Both']).optional(),
+  githubUrl: z.string().max(2000).optional(),
+  videoUrl: z.string().max(2000).optional(),
+  videoUrls: z.array(z.string().max(2000)).optional(),
+});
+
+const ByteSchema = z.object({
+  id: z.string().min(1).max(200),
+  topic: z.string().min(1).max(200),
+  sub_topic: z.string().max(200).optional(),
+  title: z.string().min(1).max(300),
+  content: z.string().max(500_000),
+  images: z.array(z.string().max(2000)).optional(),
+  videoUrl: z.string().max(2000).optional(),
+  videoUrls: z.array(z.string().max(2000)).optional(),
+  relatedQuestionIds: z.array(z.string().max(200)).optional(),
+  date: z.string().max(100).optional(),
+  source: z.enum(['Local', 'GitHub', 'Cloud', 'system']).optional(),
+  major: z.enum(['CSE', 'Software', 'Both']).optional(),
+  githubUrl: z.string().max(2000).optional(),
+});
+
+const IdSchema = z.string().min(1).max(200);
+const CourseNameSchema = z.string().trim().min(1).max(200);
+
+type DataFilename = 'bytes.json' | 'notes.json' | 'courses.json';
+
+function getDataFilePath(filename: DataFilename): string {
   return path.join(process.cwd(), 'public', 'data', filename);
 }
 
+function readJsonArray<T>(filePath: string): T[] {
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeJsonAtomic(filePath: string, data: unknown): void {
+  const dirPath = path.dirname(filePath);
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 /**
- * Saves a byte to the local public/data/bytes.json file.
+ * Saves a byte to public/data/bytes.json (admin-only).
  */
 export async function saveByteToLocalFile(byte: Byte): Promise<{ success: boolean; error?: string }> {
-  try {
-    const filePath = getFilePath('bytes.json');
-    let bytes: Byte[] = [];
-    
-    // Create directory if it doesn't exist
-    const dirPath = path.dirname(filePath);
-    if (!fs.existsSync(dirPath)) {
-      fs.mkdirSync(dirPath, { recursive: true });
-    }
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return { success: false, error: 'Unauthorized' };
 
-    if (fs.existsSync(filePath)) {
-      const fileContent = fs.readFileSync(filePath, 'utf8');
-      try {
-        bytes = JSON.parse(fileContent);
-      } catch {
-        bytes = [];
-      }
-    }
-    
-    const index = bytes.findIndex((b) => b.id === byte.id);
-    if (index !== -1) {
-      bytes[index] = byte;
-    } else {
-      bytes.push(byte);
-    }
-    
-    fs.writeFileSync(filePath, JSON.stringify(bytes, null, 2), 'utf8');
+  const parsed = ByteSchema.safeParse(byte);
+  if (!parsed.success) return { success: false, error: 'Invalid byte payload' };
+
+  try {
+    const filePath = getDataFilePath('bytes.json');
+    const bytes = readJsonArray<Byte>(filePath);
+    const index = bytes.findIndex(b => b.id === parsed.data.id);
+    if (index !== -1) bytes[index] = parsed.data;
+    else bytes.push(parsed.data);
+
+    writeJsonAtomic(filePath, bytes);
     return { success: true };
   } catch (err: unknown) {
     console.error('Error saving byte locally:', err);
-    const message = err instanceof Error ? err.message : 'Failed to save byte';
-    return { success: false, error: message };
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to save byte' };
   }
 }
 
 /**
- * Deletes a byte from the local public/data/bytes.json file.
+ * Deletes a byte from public/data/bytes.json (admin-only).
  */
 export async function deleteByteFromLocalFile(id: string): Promise<{ success: boolean; error?: string }> {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return { success: false, error: 'Unauthorized' };
+
+  const parsedId = IdSchema.safeParse(id);
+  if (!parsedId.success) return { success: false, error: 'Invalid byte ID' };
+
   try {
-    const filePath = getFilePath('bytes.json');
+    const filePath = getDataFilePath('bytes.json');
     if (!fs.existsSync(filePath)) return { success: true };
-    
-    const fileContent = fs.readFileSync(filePath, 'utf8');
-    let bytes: Byte[] = [];
-    try {
-      bytes = JSON.parse(fileContent);
-    } catch {
-      bytes = [];
-    }
-    
-    bytes = bytes.filter((b) => b.id !== id);
-    fs.writeFileSync(filePath, JSON.stringify(bytes, null, 2), 'utf8');
+    const bytes = readJsonArray<Byte>(filePath).filter(b => b.id !== parsedId.data);
+    writeJsonAtomic(filePath, bytes);
     return { success: true };
   } catch (err: unknown) {
     console.error('Error deleting byte locally:', err);
-    const message = err instanceof Error ? err.message : 'Failed to delete byte';
-    return { success: false, error: message };
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to delete byte' };
   }
 }
 
 /**
- * Saves a note to the local public/data/notes.json file.
+ * Saves a note to public/data/notes.json (admin-only).
  */
 export async function saveNoteToLocalFile(note: Note): Promise<{ success: boolean; error?: string }> {
-  try {
-    const filePath = getFilePath('notes.json');
-    let notes: Note[] = [];
-    
-    const dirPath = path.dirname(filePath);
-    if (!fs.existsSync(dirPath)) {
-      fs.mkdirSync(dirPath, { recursive: true });
-    }
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return { success: false, error: 'Unauthorized' };
 
-    if (fs.existsSync(filePath)) {
-      const fileContent = fs.readFileSync(filePath, 'utf8');
-      try {
-        notes = JSON.parse(fileContent);
-      } catch {
-        notes = [];
-      }
-    }
-    
-    const index = notes.findIndex((n) => n.id === note.id);
-    if (index !== -1) {
-      notes[index] = note;
-    } else {
-      notes.push(note);
-    }
-    
-    fs.writeFileSync(filePath, JSON.stringify(notes, null, 2), 'utf8');
+  const parsed = NoteSchema.safeParse(note);
+  if (!parsed.success) return { success: false, error: 'Invalid note payload' };
+
+  try {
+    const filePath = getDataFilePath('notes.json');
+    const notes = readJsonArray<Note>(filePath);
+    const index = notes.findIndex(n => n.id === parsed.data.id);
+    if (index !== -1) notes[index] = parsed.data;
+    else notes.push(parsed.data);
+
+    writeJsonAtomic(filePath, notes);
     return { success: true };
   } catch (err: unknown) {
     console.error('Error saving note locally:', err);
-    const message = err instanceof Error ? err.message : 'Failed to save note';
-    return { success: false, error: message };
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to save note' };
   }
 }
 
 /**
- * Deletes a note from the local public/data/notes.json file.
+ * Deletes a note from public/data/notes.json (admin-only).
  */
 export async function deleteNoteFromLocalFile(id: string): Promise<{ success: boolean; error?: string }> {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return { success: false, error: 'Unauthorized' };
+
+  const parsedId = IdSchema.safeParse(id);
+  if (!parsedId.success) return { success: false, error: 'Invalid note ID' };
+
   try {
-    const filePath = getFilePath('notes.json');
+    const filePath = getDataFilePath('notes.json');
     if (!fs.existsSync(filePath)) return { success: true };
-    
-    const fileContent = fs.readFileSync(filePath, 'utf8');
-    let notes: Note[] = [];
-    try {
-      notes = JSON.parse(fileContent);
-    } catch {
-      notes = [];
-    }
-    
-    notes = notes.filter((n) => n.id !== id);
-    fs.writeFileSync(filePath, JSON.stringify(notes, null, 2), 'utf8');
+    const notes = readJsonArray<Note>(filePath).filter(n => n.id !== parsedId.data);
+    writeJsonAtomic(filePath, notes);
     return { success: true };
   } catch (err: unknown) {
     console.error('Error deleting note locally:', err);
-    const message = err instanceof Error ? err.message : 'Failed to delete note';
-    return { success: false, error: message };
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to delete note' };
   }
 }
 
 /**
- * Saves a custom course to the local public/data/courses.json file.
+ * Saves a custom course to public/data/courses.json (admin-only).
  */
 export async function saveCourseToLocalFile(courseName: string): Promise<{ success: boolean; error?: string }> {
-  try {
-    const filePath = getFilePath('courses.json');
-    let courses: string[] = [];
-    
-    const dirPath = path.dirname(filePath);
-    if (!fs.existsSync(dirPath)) {
-      fs.mkdirSync(dirPath, { recursive: true });
-    }
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) return { success: false, error: 'Unauthorized' };
 
-    if (fs.existsSync(filePath)) {
-      const fileContent = fs.readFileSync(filePath, 'utf8');
-      try {
-        courses = JSON.parse(fileContent);
-      } catch {
-        courses = [];
-      }
-    }
-    
-    if (!courses.includes(courseName)) {
-      courses.push(courseName);
-      fs.writeFileSync(filePath, JSON.stringify(courses, null, 2), 'utf8');
+  const parsedName = CourseNameSchema.safeParse(courseName);
+  if (!parsedName.success) return { success: false, error: 'Invalid course name' };
+
+  try {
+    const filePath = getDataFilePath('courses.json');
+    const courses = readJsonArray<string>(filePath);
+    if (!courses.includes(parsedName.data)) {
+      courses.push(parsedName.data);
+      writeJsonAtomic(filePath, courses);
     }
     return { success: true };
   } catch (err: unknown) {
     console.error('Error saving course locally:', err);
-    const message = err instanceof Error ? err.message : 'Failed to save course';
-    return { success: false, error: message };
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to save course' };
   }
 }
