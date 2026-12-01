@@ -108,9 +108,15 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [profileLoading, setProfileLoading] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
   const signingOutRef = useRef(false);
+  const lastFetchedProfileRef = useRef<{ userId: string; at: number } | null>(null);
 
-  const fetchProfile = useCallback(async (userId: string) => {
+  const fetchProfile = useCallback(async (userId: string, force = false) => {
     if (!isSupabaseConfigured()) return;
+    const last = lastFetchedProfileRef.current;
+    if (!force && last && last.userId === userId && Date.now() - last.at < 5000) {
+      return;
+    }
+    lastFetchedProfileRef.current = { userId, at: Date.now() };
     setProfileLoading(true);
     try {
       const { data, error } = await withSupabaseTimeout(
@@ -151,7 +157,10 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (error) {
           console.warn('Supabase session error:', error.message);
-          clearSupabaseAuthStorage();
+          const msg = error.message.toLowerCase();
+          if (msg.includes('refresh token') || msg.includes('invalid grant') || msg.includes('jwt')) {
+            clearSupabaseAuthStorage();
+          }
         }
         if (signingOutRef.current) {
           setLoading(false);
@@ -390,7 +399,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
           return { error: profileError.message };
         }
 
-        await fetchProfile(user.id);
+        await fetchProfile(user.id, true);
         return { error: null };
       } catch (err: unknown) {
         return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
@@ -407,7 +416,17 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('isGuest');
       clearSupabaseAuthStorage();
+      try {
+        Object.keys(sessionStorage).forEach(key => {
+          if (key.startsWith('cs_exam_session_')) {
+            sessionStorage.removeItem(key);
+          }
+        });
+      } catch {
+        /* ignore storage errors */
+      }
     }
+    lastFetchedProfileRef.current = null;
     resetProgress();
     setIsGuest(false);
     setUser(null);

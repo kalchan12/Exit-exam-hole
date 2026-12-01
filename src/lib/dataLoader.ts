@@ -1,12 +1,16 @@
 import { supabase, isSupabaseConfigured, withSupabaseTimeout } from './supabaseClient';
-import { shuffleArray } from './utils';
-import {
-  DEFAULT_COURSES,
-  DEPARTMENT_SOURCES,
-  getDepartmentFromSource,
-} from './constants/departments';
+import { DEFAULT_COURSES, DEPARTMENT_SOURCES } from './constants/departments';
 
-export { DEFAULT_COURSES, DEPARTMENT_SOURCES, getDepartmentFromSource };
+export { DEFAULT_COURSES, DEPARTMENT_SOURCES };
+
+export const EXAM_EXCLUDED_SOURCES = ['Resource', 'Study Material', 'GitHub', 'Local'] as const;
+
+/** Filter out reference/material items so exam & daily challenge pools share the same indices. */
+export function filterExamQuestions(questions: Question[]): Question[] {
+  return questions.filter(
+    q => q.source && !(EXAM_EXCLUDED_SOURCES as readonly string[]).includes(q.source),
+  );
+}
 
 // --- Types ---
 
@@ -78,14 +82,25 @@ export type Topic = string;
 
 // --- Cache & Backend Status ---
 
+const OFFLINE_CACHE_TTL_MS = 15_000;
+
 let questionsCache: Question[] | null = null;
+let questionsCacheDegradedAt: number | null = null;
 let notesCache: Note[] | null = null;
+let notesCacheDegradedAt: number | null = null;
 let bytesCache: Byte[] | null = null;
+let bytesCacheDegradedAt: number | null = null;
 let backendOffline = !isSupabaseConfigured();
 
 const LOCAL_STORAGE_NOTES_KEY = 'cs_prep_custom_notes';
 const LOCAL_STORAGE_BYTES_KEY = 'cs_prep_custom_bytes';
 const LOCAL_STORAGE_COURSES_KEY = 'cs_prep_custom_courses';
+
+function isCacheFresh(cached: unknown | null, degradedAt: number | null): boolean {
+  if (!cached) return false;
+  if (degradedAt === null) return true;
+  return Date.now() - degradedAt < OFFLINE_CACHE_TTL_MS;
+}
 
 export function isBackendOffline(): boolean {
   return backendOffline || !isSupabaseConfigured();
@@ -93,20 +108,23 @@ export function isBackendOffline(): boolean {
 
 export function invalidateQuestionsCache(): void {
   questionsCache = null;
+  questionsCacheDegradedAt = null;
 }
 
 export function invalidateNotesCache(): void {
   notesCache = null;
+  notesCacheDegradedAt = null;
 }
 
 export function invalidateBytesCache(): void {
   bytesCache = null;
+  bytesCacheDegradedAt = null;
 }
 
 export function invalidateAllContentCaches(): void {
-  questionsCache = null;
-  notesCache = null;
-  bytesCache = null;
+  invalidateQuestionsCache();
+  invalidateNotesCache();
+  invalidateBytesCache();
 }
 
 function normalizeQuestionRow(q: Record<string, unknown>): Question {
@@ -169,6 +187,7 @@ async function fetchAllSupabaseQuestions(): Promise<{ rows: Question[]; ok: bool
         supabase
           .from('questions')
           .select('*')
+          .order('id', { ascending: true })
           .range(offset, offset + pageSize - 1),
         4500,
       );
@@ -198,7 +217,9 @@ async function fetchAllSupabaseQuestions(): Promise<{ rows: Question[]; ok: bool
 // --- Questions (Supabase + Static Fallback) ---
 
 export async function getQuestions(): Promise<Question[]> {
-  if (questionsCache) return questionsCache;
+  if (isCacheFresh(questionsCache, questionsCacheDegradedAt) && questionsCache) {
+    return questionsCache;
+  }
 
   const [staticRaw, remote] = await Promise.all([
     fetchStaticJson<Record<string, unknown>>('/data/questions.json'),
@@ -207,42 +228,13 @@ export async function getQuestions(): Promise<Question[]> {
 
   const staticQuestions = staticRaw.map(normalizeQuestionRow);
   const merged = [...staticQuestions, ...remote.rows];
-  const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
+  const unique = Array.from(new Map(merged.map(item => [item.id, item])).values()).sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
 
-  // Cache results so repeated navigation is instant; UI can call invalidateQuestionsCache() to retry cloud
   questionsCache = unique;
+  questionsCacheDegradedAt = !remote.ok && isSupabaseConfigured() ? Date.now() : null;
   return unique;
-}
-
-export async function getTopics(): Promise<Topic[]> {
-  const questions = await getQuestions();
-  const topicSet = new Set(questions.map(q => q.topic));
-  return Array.from(topicSet).sort();
-}
-
-export async function getQuestionsByFilter(filters: {
-  topic?: string;
-  difficulty?: string;
-  source?: string;
-}): Promise<Question[]> {
-  let questions = await getQuestions();
-
-  if (filters.topic && filters.topic !== 'all') {
-    questions = questions.filter(q => q.topic === filters.topic);
-  }
-  if (filters.difficulty && filters.difficulty !== 'all') {
-    questions = questions.filter(q => q.difficulty === filters.difficulty);
-  }
-  if (filters.source && filters.source !== 'all') {
-    questions = questions.filter(q => q.source === filters.source);
-  }
-
-  return questions;
-}
-
-export async function getRandomQuestions(count: number): Promise<Question[]> {
-  const questions = await getQuestions();
-  return shuffleArray(questions).slice(0, count);
 }
 
 // --- Local Custom Storage Helpers ---
@@ -347,12 +339,13 @@ export async function getCourses(): Promise<string[]> {
 }
 
 export async function getNotes(): Promise<Note[]> {
-  if (notesCache) return notesCache;
+  if (isCacheFresh(notesCache, notesCacheDegradedAt) && notesCache) return notesCache;
 
   const systemData = await fetchStaticJson<Note>('/data/notes.json');
   const customData = getCustomNotes();
 
   let supabaseData: Note[] = [];
+  let cloudOk = !isSupabaseConfigured();
   if (isSupabaseConfigured()) {
     try {
       const { data, error } = await withSupabaseTimeout(
@@ -367,6 +360,7 @@ export async function getNotes(): Promise<Note[]> {
           videoUrls: n.video_urls,
         }));
         backendOffline = false;
+        cloudOk = true;
       } else if (error) {
         console.warn('Supabase notes error:', error.message);
         backendOffline = true;
@@ -385,16 +379,18 @@ export async function getNotes(): Promise<Note[]> {
   ];
   const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
   notesCache = unique;
+  notesCacheDegradedAt = !cloudOk && isSupabaseConfigured() ? Date.now() : null;
   return unique;
 }
 
 export async function getBytes(): Promise<Byte[]> {
-  if (bytesCache) return bytesCache;
+  if (isCacheFresh(bytesCache, bytesCacheDegradedAt) && bytesCache) return bytesCache;
 
   const systemData = await fetchStaticJson<Byte>('/data/bytes.json');
   const customData = getCustomBytes();
 
   let supabaseData: Byte[] = [];
+  let cloudOk = !isSupabaseConfigured();
   if (isSupabaseConfigured()) {
     try {
       const { data, error } = await withSupabaseTimeout(
@@ -411,6 +407,7 @@ export async function getBytes(): Promise<Byte[]> {
           sub_topic: b.sub_topic,
         }));
         backendOffline = false;
+        cloudOk = true;
       } else if (error) {
         console.warn('Supabase bytes error:', error.message);
         backendOffline = true;
@@ -438,6 +435,7 @@ export async function getBytes(): Promise<Byte[]> {
   ];
   const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
   bytesCache = unique;
+  bytesCacheDegradedAt = !cloudOk && isSupabaseConfigured() ? Date.now() : null;
   return unique;
 }
 
@@ -464,16 +462,4 @@ export async function getDocuments(): Promise<{ documents: StudyDocument[]; offl
     backendOffline = true;
     return { documents: [], offline: true };
   }
-}
-
-export async function getNotesByTopic(topic: string): Promise<Note[]> {
-  const notes = await getNotes();
-  if (topic === 'all') return notes;
-  return notes.filter(n => n.topic === topic);
-}
-
-export async function getBytesByTopic(topic: string): Promise<Byte[]> {
-  const bytes = await getBytes();
-  if (topic === 'all') return bytes;
-  return bytes.filter(b => b.topic === topic);
 }

@@ -141,10 +141,14 @@ export function mergeProgress(local: ProgressState, remote: ProgressState): Prog
     ...local.answeredQuestions,
   };
 
-  const correctAnswers: Record<string, boolean> = {
-    ...remote.correctAnswers,
-    ...local.correctAnswers,
-  };
+  const correctAnswers: Record<string, boolean> = {};
+  const allCorrectKeys = new Set([
+    ...Object.keys(remote.correctAnswers),
+    ...Object.keys(local.correctAnswers),
+  ]);
+  for (const qId of allCorrectKeys) {
+    correctAnswers[qId] = Boolean(remote.correctAnswers[qId] || local.correctAnswers[qId]);
+  }
 
   const allTopics = new Set([
     ...Object.keys(local.accuracyByTopic),

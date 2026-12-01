@@ -11,6 +11,7 @@ import {
   XP_EXAM_COMPLETED,
   XP_PERFECT_SCORE_BONUS,
   SYNC_DEBOUNCE_MS,
+  ACCURACY_WEIGHT,
 } from './constants/game';
 import { isSupabaseConfigured } from './supabaseClient';
 
@@ -63,7 +64,7 @@ function isValidProgress(data: unknown): data is ProgressState {
   );
 }
 
-function getLocalDateKey(date = new Date()): string {
+export function getLocalDateKey(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -147,13 +148,12 @@ function updateStreak(state: ProgressState, topic: string, now = new Date()): vo
   state.lastTopic = topic;
 }
 
-/** Record an answer and update XP/streak (prevents duplicate XP farming). */
-export function recordAnswer(
+function applyQuestionAttempt(
+  state: ProgressState,
   questionId: string,
   isCorrect: boolean,
   topic: string,
-): ProgressState {
-  const state = getProgress();
+): void {
   const alreadyCorrect = Boolean(state.correctAnswers[questionId]);
 
   state.answeredQuestions[questionId] = true;
@@ -167,20 +167,64 @@ export function recordAnswer(
   }
 
   updateStreak(state, topic);
+}
+
+function applyTopicAccuracy(state: ProgressState, topic: string, isCorrect: boolean): void {
+  const existing = state.accuracyByTopic[topic];
+  if (existing === undefined) {
+    state.accuracyByTopic[topic] = isCorrect ? 100 : 0;
+  } else {
+    state.accuracyByTopic[topic] = Math.round(
+      existing * (1 - ACCURACY_WEIGHT) + (isCorrect ? 100 : 0) * ACCURACY_WEIGHT,
+    );
+  }
+}
+
+/** Record an answer and update XP/streak (prevents duplicate XP farming). */
+export function recordAnswer(
+  questionId: string,
+  isCorrect: boolean,
+  topic: string,
+): ProgressState {
+  const state = getProgress();
+  applyQuestionAttempt(state, questionId, isCorrect, topic);
   saveProgress(state);
   return state;
 }
 
-/** Get total number of answered questions. */
-export function getAnsweredCount(): number {
+/** Atomically record a practice/byte question answer AND topic EMA in one write. */
+export function recordQuestionAttempt(
+  questionId: string,
+  isCorrect: boolean,
+  topic: string,
+): ProgressState {
   const state = getProgress();
-  return Object.keys(state.answeredQuestions).length;
+  applyQuestionAttempt(state, questionId, isCorrect, topic);
+  applyTopicAccuracy(state, topic, isCorrect);
+  saveProgress(state);
+  return state;
 }
 
-/** Get total number of correct answers. */
-export function getCorrectCount(): number {
+/** Atomically record all answered exam questions + completion bonus on exam submit. */
+export function recordExamSubmission(
+  entries: Array<{ id: string; isCorrect: boolean; topic: string }>,
+  correctCount: number,
+  totalQuestions: number,
+): ProgressState {
   const state = getProgress();
-  return Object.values(state.correctAnswers).filter(Boolean).length;
+  for (const entry of entries) {
+    applyQuestionAttempt(state, entry.id, entry.isCorrect, entry.topic);
+    applyTopicAccuracy(state, entry.topic, entry.isCorrect);
+  }
+  if (totalQuestions > 0 && entries.length > 0) {
+    state.xp += XP_EXAM_COMPLETED;
+    if (correctCount === totalQuestions) {
+      state.xp += XP_PERFECT_SCORE_BONUS;
+    }
+    updateStreak(state, state.lastTopic || 'Exit Exam');
+  }
+  saveProgress(state);
+  return state;
 }
 
 /** Mark a note as completed and award XP. */
@@ -205,18 +249,6 @@ export function recordByteCompleted(byteId: string): void {
   }
 }
 
-/** Get number of completed notes. */
-export function getCompletedNotesCount(): number {
-  const state = getProgress();
-  return Object.keys(state.completedNotes || {}).length;
-}
-
-/** Get number of completed bytes. */
-export function getCompletedBytesCount(): number {
-  const state = getProgress();
-  return Object.keys(state.completedBytes || {}).length;
-}
-
 /** Record exam completion and award XP (guarded against empty exams). */
 export function recordExamCompleted(correct: number, total: number): void {
   if (total <= 0) return;
@@ -229,8 +261,14 @@ export function recordExamCompleted(correct: number, total: number): void {
   saveProgress(state);
 }
 
-/** Clear all locally stored progress. */
+/** Clear all locally stored progress and cancel any pending remote sync timer. */
 export function resetProgress(): void {
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  pendingResyncUserId = null;
+
   if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(STORAGE_KEY);
@@ -364,6 +402,6 @@ export async function syncOnLogin(userId: string): Promise<ProgressState> {
 /**
  * Reset remote progress (called when user resets progress while logged in).
  */
-export async function resetRemoteProgress(userId: string): Promise<void> {
-  await deleteRemoteProgress(userId);
+export async function resetRemoteProgress(userId: string): Promise<boolean> {
+  return deleteRemoteProgress(userId);
 }

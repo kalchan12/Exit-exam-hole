@@ -1,15 +1,10 @@
-import { getProgress, saveProgress, ProgressState } from './progressManager';
-import { ACCURACY_WEIGHT, DAILY_CHALLENGE_COUNT, LEVELS } from './constants/game';
-
-/** Get the total XP from the progress state. */
-export function calculateXP(state: ProgressState): number {
-  return state.xp;
-}
-
-/** Get the current streak from the progress state. */
-export function calculateStreak(state: ProgressState): number {
-  return state.streak;
-}
+import { getLocalDateKey, getProgress, saveProgress, ProgressState } from './progressManager';
+import {
+  ACCURACY_WEIGHT,
+  DAILY_CHALLENGE_COUNT,
+  LEVELS,
+  WEAK_TOPIC_THRESHOLD,
+} from './constants/game';
 
 /** Calculate mastery percentage for a specific topic. */
 export function calculateTopicMastery(
@@ -40,7 +35,7 @@ export function calculateOverallAccuracy(state: ProgressState): number {
 /** Get topics with accuracy below a threshold, sorted weakest first. */
 export function getWeakTopics(
   accuracyByTopic: Record<string, number>,
-  threshold: number = 50,
+  threshold: number = WEAK_TOPIC_THRESHOLD,
 ): string[] {
   return Object.entries(accuracyByTopic)
     .filter(([, accuracy]) => accuracy < threshold)
@@ -68,11 +63,11 @@ export function updateTopicAccuracy(
   return state.accuracyByTopic;
 }
 
-/** Generate deterministic unique question indices for the daily challenge. */
+/** Generate deterministic unique question indices for the daily challenge using local midnight date. */
 export function getDailyChallenge(totalQuestions: number, dateStr?: string): number[] {
   if (totalQuestions <= 0) return [];
 
-  const today = dateStr || new Date().toISOString().split('T')[0];
+  const today = dateStr || getLocalDateKey();
   let seed = 2166136261; // FNV-1a 32-bit offset basis
   for (let i = 0; i < today.length; i++) {
     seed ^= today.charCodeAt(i);

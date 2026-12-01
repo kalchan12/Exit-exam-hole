@@ -79,9 +79,16 @@ export default function ProgressPage() {
 
   const topicMastery = useMemo(() => {
     if (!progress) return [];
-    const uniqueTopics = Array.from(new Set(stats.questions.map(q => q.topic)));
-    return uniqueTopics
-      .map(topic => ({
+    const statsByTopic = new Map<string, { answered: number; total: number }>();
+    for (const q of stats.questions) {
+      const entry = statsByTopic.get(q.topic) || { answered: 0, total: 0 };
+      entry.total += 1;
+      if (progress.answeredQuestions[q.id]) entry.answered += 1;
+      statsByTopic.set(q.topic, entry);
+    }
+
+    return Array.from(statsByTopic.entries())
+      .map(([topic, counts]) => ({
         name: topic,
         mastery: calculateTopicMastery(
           topic,
@@ -89,13 +96,17 @@ export default function ProgressPage() {
           progress.correctAnswers,
           questionTopicMap,
         ),
-        answered: stats.questions.filter(
-          q => q.topic === topic && progress.answeredQuestions[q.id],
-        ).length,
-        total: stats.questions.filter(q => q.topic === topic).length,
+        answered: counts.answered,
+        total: counts.total,
       }))
-      .sort((a, b) => b.mastery - a.mastery);
+      .sort((a, b) => {
+        if (b.answered > 0 !== a.answered > 0) return b.answered > 0 ? 1 : -1;
+        return b.mastery - a.mastery;
+      });
   }, [progress, stats.questions, questionTopicMap]);
+
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
 
   if (!mounted || !progress) return <PageSkeleton />;
 
@@ -106,13 +117,24 @@ export default function ProgressPage() {
   const completedBytesCount = Object.keys(progress.completedBytes || {}).length;
   const weakTopics = getWeakTopics(progress.accuracyByTopic);
 
-  const handleReset = () => {
-    resetProgress();
-    if (user) {
-      resetRemoteProgress(user.id);
+  const handleReset = async () => {
+    setResetError(null);
+    setIsResetting(true);
+    try {
+      resetProgress();
+      if (user) {
+        const remoteOk = await resetRemoteProgress(user.id);
+        if (!remoteOk) {
+          setResetError(
+            'Local progress cleared, but cloud reset failed because Supabase is paused or unreachable.',
+          );
+        }
+      }
+      setProgress(getProgress());
+      setShowResetConfirm(false);
+    } finally {
+      setIsResetting(false);
     }
-    setProgress(getProgress());
-    setShowResetConfirm(false);
   };
 
   return (
@@ -145,6 +167,13 @@ export default function ProgressPage() {
         </div>
       </div>
 
+      {resetError && (
+        <div className="card p-4 border-warning/40 bg-warning-container/20 text-on-surface text-label-sm flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
+          <span>{resetError}</span>
+        </div>
+      )}
+
       {showResetConfirm && (
         <div className="card p-5 border-error/30 bg-error-container/10">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -155,14 +184,15 @@ export default function ProgressPage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setShowResetConfirm(false)} className="btn-secondary text-label-sm">
+              <button onClick={() => setShowResetConfirm(false)} className="btn-secondary text-label-sm" disabled={isResetting}>
                 Cancel
               </button>
               <button
                 onClick={handleReset}
-                className="px-4 py-2 rounded-lg bg-error text-on-error text-label-sm font-medium hover:brightness-110 transition-all"
+                disabled={isResetting}
+                className="px-4 py-2 rounded-lg bg-error text-on-error text-label-sm font-medium hover:brightness-110 transition-all disabled:opacity-60"
               >
-                Confirm Reset
+                {isResetting ? 'Resetting...' : 'Confirm Reset'}
               </button>
             </div>
           </div>
@@ -359,8 +389,8 @@ export default function ProgressPage() {
                         <span className="text-label-xs text-on-surface-variant font-bold tracking-wider truncate mr-2">
                           {topic} ({answered}/{total})
                         </span>
-                        <span className="text-label-sm font-bold text-on-surface shrink-0">
-                          {acc}%
+                        <span className={`text-label-sm font-bold shrink-0 ${answered === 0 ? 'text-on-surface-variant' : 'text-on-surface'}`}>
+                          {answered === 0 ? 'Not started' : `${acc}%`}
                         </span>
                       </div>
                       <div className="progress-bar h-1.5">

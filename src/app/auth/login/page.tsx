@@ -79,7 +79,7 @@ export default function LoginPage() {
             )}
 
             <div>
-              <label className="label-text text-left" htmlFor="username">Email Address</label>
+              <label className="label-text text-left" htmlFor="username">Email or Username</label>
               <div className="relative">
                 <input
                   id="username"
@@ -88,7 +88,7 @@ export default function LoginPage() {
                   required
                   value={formData.username}
                   onChange={handleChange}
-                  placeholder="Enter your email"
+                  placeholder="Enter your email or username"
                   className="input-field text-left"
                 />
               </div>

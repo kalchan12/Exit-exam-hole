@@ -10,10 +10,9 @@ import { fetchGitHubByte } from '@/lib/githubFetcher';
 import {
   getProgress,
   recordByteCompleted,
-  recordAnswer,
+  recordQuestionAttempt,
   syncProgressToRemote,
 } from '@/lib/progressManager';
-import { updateTopicAccuracy } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
 import { formatDate } from '@/lib/utils';
 import {
@@ -272,8 +271,7 @@ function ByteViewContent() {
                               onClick={() => {
                                 setSelectedAnswers(prev => ({ ...prev, [q.id]: option }));
                                 const right = option === q.answer;
-                                recordAnswer(q.id, right, q.topic);
-                                updateTopicAccuracy(q.topic, right);
+                                recordQuestionAttempt(q.id, right, q.topic);
                                 if (user) syncProgressToRemote(user.id);
                               }}
                               className={containerClass}

@@ -4,7 +4,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { getQuestions, isBackendOffline, type Question } from '@/lib/dataLoader';
+import {
+  filterExamQuestions,
+  getQuestions,
+  invalidateAllContentCaches,
+  isBackendOffline,
+  type Question,
+} from '@/lib/dataLoader';
 import {
   getProgress,
   syncOnLogin,
@@ -83,18 +89,20 @@ export default function Dashboard() {
     return calculateOverallAccuracy(progress);
   }, [progress]);
 
+  const examQuestions = useMemo(() => filterExamQuestions(questions), [questions]);
+
   const dailyChallengeStats = useMemo(() => {
-    const indices = getDailyChallenge(questions.length);
+    const indices = getDailyChallenge(examQuestions.length);
     const total = indices.length || 5;
     if (!progress || indices.length === 0) {
       return { completed: 0, total };
     }
     const completed = indices.filter(idx => {
-      const q = questions[idx];
+      const q = examQuestions[idx];
       return q ? Boolean(progress.answeredQuestions[q.id]) : false;
     }).length;
     return { completed, total };
-  }, [questions, progress]);
+  }, [examQuestions, progress]);
 
   const recentActivity = useMemo(() => {
     if (!progress) return [];
@@ -149,8 +157,36 @@ export default function Dashboard() {
   const displayName =
     profile?.username || user?.user_metadata?.username || user?.email?.split('@')[0] || 'Explorer';
 
+  const handleRetrySync = () => {
+    invalidateAllContentCaches();
+    getQuestions().then(qs => {
+      setQuestions(qs);
+      setOfflineMode(isBackendOffline());
+    });
+    if (user) {
+      syncOnLogin(user.id).then(merged => setProgress(merged));
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
+      {(offlineMode || syncStatus === 'error') && (
+        <div className="rounded-xl bg-surface-container border border-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-label-sm">
+          <span className="text-on-surface-variant">
+            {offlineMode
+              ? 'Offline mode active — studying from local datasets.'
+              : 'Cloud progress sync paused or unreachable — changes are saved locally.'}
+          </span>
+          <button
+            type="button"
+            onClick={handleRetrySync}
+            className="text-primary font-semibold hover:underline"
+          >
+            Retry Sync
+          </button>
+        </div>
+      )}
+
       {/* Greeting & Streak */}
       <div className="flex flex-wrap justify-between items-end gap-4">
         <div>

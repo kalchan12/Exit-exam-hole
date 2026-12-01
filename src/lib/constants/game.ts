@@ -10,7 +10,7 @@ export const LEVELS = [
   { min: 0, title: 'Beginner' },
   { min: 100, title: 'Learner' },
   { min: 300, title: 'Student' },
-  { min: 600, title: 'User' },
+  { min: 600, title: 'Practitioner' },
   { min: 1000, title: 'Expert' },
   { min: 1500, title: 'Master' },
   { min: 2500, title: 'Grandmaster' },

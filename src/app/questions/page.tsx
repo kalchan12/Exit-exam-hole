@@ -9,12 +9,11 @@ import { useMounted } from '@/hooks/useMounted';
 import { getQuestions, isBackendOffline, type Question } from '@/lib/dataLoader';
 import {
   getProgress,
-  recordAnswer,
+  recordQuestionAttempt,
   syncProgressToRemote,
   PROGRESS_UPDATED_EVENT,
   type ProgressState,
 } from '@/lib/progressManager';
-import { updateTopicAccuracy } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
 import { shuffleArray } from '@/lib/utils';
 import { toSafeImageUrl } from '@/lib/sanitizeUrl';
@@ -132,8 +131,7 @@ function PracticeContent() {
       if (!currentQuestion || selectedChoice !== null) return;
       setSelectedChoice(option);
       const isCorrect = option === currentQuestion.answer;
-      const updated = recordAnswer(currentQuestion.id, isCorrect, currentQuestion.topic);
-      updateTopicAccuracy(currentQuestion.topic, isCorrect);
+      const updated = recordQuestionAttempt(currentQuestion.id, isCorrect, currentQuestion.topic);
       setProgress(updated);
       if (user) syncProgressToRemote(user.id);
     },

@@ -5,6 +5,7 @@ import { useMounted } from '@/hooks/useMounted';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import {
+  filterExamQuestions,
   getQuestions,
   type Question,
   invalidateQuestionsCache,
@@ -13,12 +14,11 @@ import {
 } from '@/lib/dataLoader';
 import {
   getProgress,
-  recordAnswer,
-  recordExamCompleted,
+  recordExamSubmission,
   syncProgressToRemote,
   PROGRESS_UPDATED_EVENT,
 } from '@/lib/progressManager';
-import { getDailyChallenge, updateTopicAccuracy } from '@/lib/gamification';
+import { getDailyChallenge } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
 import { isAdmin } from '@/lib/rbac';
 import { deleteTopicQuestions } from '@/lib/supabaseLoader';
@@ -137,8 +137,7 @@ function ExamContent() {
     setLoadingData(true);
     if (forceRetry) invalidateQuestionsCache();
     const allQs = await getQuestions();
-    const excludeSources = ['Resource', 'Study Material', 'GitHub', 'Local'];
-    const examQs = allQs.filter(q => q.source && !excludeSources.includes(q.source));
+    const examQs = filterExamQuestions(allQs);
     setQuestions(examQs);
     setOfflineMode(isBackendOffline());
 
@@ -275,29 +274,28 @@ function ExamContent() {
   const handleSelectAnswer = useCallback(
     (answer: string) => {
       if (isReviewMode || !currentQuestion) return;
-
-      const isCorrect = answer === currentQuestion.answer;
       setUserAnswers(prev => ({ ...prev, [currentQuestion.id]: answer }));
-
-      recordAnswer(currentQuestion.id, isCorrect, currentQuestion.topic);
-      updateTopicAccuracy(currentQuestion.topic, isCorrect);
-      setProgressState(getProgress());
-      if (user) syncProgressToRemote(user.id);
     },
-    [currentQuestion, user, isReviewMode],
+    [currentQuestion, isReviewMode],
   );
 
   const handleFinish = useCallback(() => {
     if (isFinished || isReviewMode || filteredQuestions.length === 0) return;
 
+    const entries: Array<{ id: string; isCorrect: boolean; topic: string }> = [];
     let correct = 0;
     filteredQuestions.forEach(q => {
-      if (userAnswers[q.id] === q.answer) correct++;
+      const selected = userAnswers[q.id];
+      if (selected !== undefined) {
+        const isCorrect = selected === q.answer;
+        if (isCorrect) correct++;
+        entries.push({ id: q.id, isCorrect, topic: q.topic });
+      }
     });
 
-    if (Object.keys(userAnswers).length > 0) {
-      recordExamCompleted(correct, filteredQuestions.length);
-      setProgressState(getProgress());
+    if (entries.length > 0) {
+      const updated = recordExamSubmission(entries, correct, filteredQuestions.length);
+      setProgressState(updated);
       if (user) syncProgressToRemote(user.id);
     }
 
