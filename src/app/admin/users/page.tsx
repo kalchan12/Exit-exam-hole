@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import { useAuth } from '@/components/AuthProvider';
 import { isAdmin } from '@/lib/rbac';
-import { deleteUserAccount } from '@/lib/supabaseLoader';
+import { deleteUserAccountServer, updateUserRoleServer } from '@/app/admin/actions';
 import type { UserRole } from '@/lib/constants/admin';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
@@ -20,6 +21,7 @@ interface ProfileRow {
 }
 
 export default function UserManagementPage() {
+  const router = useRouter();
   const { user, profile, loading: authLoading, profileLoading } = useAuth();
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,11 +59,11 @@ export default function UserManagementPage() {
   useEffect(() => {
     if (authLoading || profileLoading) return;
     if (!isAdmin(profile ?? user)) {
-      window.location.href = '/dashboard';
+      router.replace('/dashboard');
       return;
     }
     fetchProfiles();
-  }, [user, profile, authLoading, profileLoading, fetchProfiles]);
+  }, [user, profile, authLoading, profileLoading, router, fetchProfiles]);
 
   const handleRoleChange = async (targetId: string, nextRole: UserRole) => {
     if (targetId === user?.id) {
@@ -71,11 +73,10 @@ export default function UserManagementPage() {
     setUpdatingRoleId(targetId);
     setError(null);
     try {
-      const { error: updateErr } = await withSupabaseTimeout(
-        supabase.from('profiles').update({ role: nextRole }).eq('id', targetId),
-        5000,
-      );
-      if (updateErr) throw updateErr;
+      const res = await updateUserRoleServer(targetId, nextRole);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to update user role.');
+      }
       setProfiles(prev => prev.map(p => (p.id === targetId ? { ...p, role: nextRole } : p)));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update user role.');
@@ -89,16 +90,16 @@ export default function UserManagementPage() {
       setError('You cannot delete your own active admin account.');
       return;
     }
-    if (!confirm(`Delete profile for "@${username}"? This cannot be undone.`)) return;
+    if (!confirm(`Delete account for "@${username}"? This cannot be undone.`)) return;
 
     setDeletingId(id);
     setError(null);
     try {
-      const success = await deleteUserAccount(id);
-      if (success) {
+      const res = await deleteUserAccountServer(id);
+      if (res.success) {
         setProfiles(prev => prev.filter(p => p.id !== id));
       } else {
-        setError('Failed to delete user profile.');
+        setError(res.error || 'Failed to delete user account.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred while deleting.');

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useAuth } from '@/components/AuthProvider';
-import { isAdmin } from '@/lib/rbac';
+import { canManageQuestions } from '@/lib/rbac';
 import { getQuestions, invalidateQuestionsCache, type Question } from '@/lib/dataLoader';
 import {
   saveQuestionToSupabase,
@@ -68,7 +68,7 @@ export default function AdminQuestionsPage() {
 
   useEffect(() => {
     if (authLoading || profileLoading) return;
-    if (!isAdmin(profile ?? user)) {
+    if (!canManageQuestions(profile ?? user)) {
       router.replace('/dashboard');
       return;
     }

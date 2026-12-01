@@ -34,13 +34,6 @@ export interface ExamFileInfo {
   fileName: string;
 }
 
-export interface ScanResult {
-  departments: string[];
-  totalFiles: number;
-  totalQuestions: number;
-  files: ExamFileInfo[];
-}
-
 function formatDeptName(slug: string): string {
   return slug
     .split('-')
@@ -150,5 +143,6 @@ export function loadExamQuestions(fileInfo: ExamFileInfo, rootDir?: string): Que
   const typeLabel = fileInfo.fileName === 'model.json' ? ' Model' : '';
   return (content.questions || [])
     .filter(q => q.isValid !== false)
-    .map(q => parseExamQuestion(q, dept, fileInfo.year, typeLabel));
+    .map(q => parseExamQuestion(q, dept, fileInfo.year, typeLabel))
+    .filter(q => Boolean(q.question && q.options.length >= 2 && q.answer));
 }

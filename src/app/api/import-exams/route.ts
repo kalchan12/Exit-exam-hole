@@ -34,7 +34,7 @@ function readExamQuestionCount(filePath: string): number {
   }
 }
 
-function scanDirectory(): ExamFileInfo[] {
+function scanDirectory(includeCounts = true): ExamFileInfo[] {
   const results: ExamFileInfo[] = [];
 
   if (!fs.existsSync(EXAMS_ROOT)) return results;
@@ -58,7 +58,7 @@ function scanDirectory(): ExamFileInfo[] {
           department: dept,
           year: 'archive',
           filePath,
-          questionCount: readExamQuestionCount(filePath),
+          questionCount: includeCounts ? readExamQuestionCount(filePath) : 0,
           fileName: entry.name,
         });
       }
@@ -78,7 +78,7 @@ function scanDirectory(): ExamFileInfo[] {
           department: dept,
           year,
           filePath,
-          questionCount: readExamQuestionCount(filePath),
+          questionCount: includeCounts ? readExamQuestionCount(filePath) : 0,
           fileName: file,
         });
       }
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { files: selectedFiles, commit } = parsed.data;
-    const allFiles = scanDirectory();
+    const allFiles = scanDirectory(false);
     const filesToImport = allFiles.filter(f =>
       selectedFiles.some(
         s =>
@@ -146,24 +146,34 @@ export async function POST(request: NextRequest) {
     );
 
     const dbClient = getSupabaseAdmin() ?? admin.supabase;
-    const { data: existingRows, error: queryError } = await dbClient
-      .from('questions')
-      .select('id')
-      .range(0, 9999);
+    const existingIdSet = new Set<string>();
+    const PAGE_SIZE = 1000;
+    let offset = 0;
 
-    if (queryError) {
-      return NextResponse.json(
-        { error: 'Supabase is currently unavailable or paused.' },
-        { status: 503 },
-      );
+    while (true) {
+      const { data: existingRows, error: queryError } = await dbClient
+        .from('questions')
+        .select('id')
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      if (queryError) {
+        return NextResponse.json(
+          { error: 'Supabase is currently unavailable or paused.' },
+          { status: 503 },
+        );
+      }
+
+      const rows = (existingRows || []) as Array<{ id: string }>;
+      rows.forEach(r => existingIdSet.add(r.id));
+      if (rows.length < PAGE_SIZE) break;
+      offset += PAGE_SIZE;
     }
-
-    const existingIdSet = new Set((existingRows || []).map((r: { id: string }) => r.id));
 
     const result: Array<{
       file: string;
       department: string;
       imported: number;
+      wouldImport?: number;
       skipped: number;
       failed: number;
       total: number;
@@ -173,7 +183,14 @@ export async function POST(request: NextRequest) {
     for (const fileInfo of filesToImport) {
       try {
         const questions = loadExamQuestions(fileInfo, EXAMS_ROOT);
-        const newQuestions = questions.filter(q => !existingIdSet.has(q.id));
+        const batchSeenIds = new Set<string>();
+        const newQuestions = questions.filter(q => {
+          if (existingIdSet.has(q.id) || batchSeenIds.has(q.id)) {
+            return false;
+          }
+          batchSeenIds.add(q.id);
+          return true;
+        });
         const skipped = questions.length - newQuestions.length;
 
         let imported = 0;
@@ -212,6 +229,7 @@ export async function POST(request: NextRequest) {
           file: `${fileInfo.department}/${fileInfo.year}/${fileInfo.fileName}`,
           department: fileInfo.department,
           imported,
+          ...(commit ? {} : { wouldImport: newQuestions.length }),
           skipped,
           failed,
           total: questions.length,

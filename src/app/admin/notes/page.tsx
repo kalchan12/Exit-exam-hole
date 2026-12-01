@@ -203,13 +203,19 @@ export default function AdminNotesPage() {
 
       const { saveNoteToLocalFile } = await import('@/app/admin/actions');
       const localResult = await saveNoteToLocalFile(noteItem);
-      if (!localResult.success) {
+      if (!localResult.success && !localResult.readOnly) {
         throw new Error(localResult.error || 'Failed to save note to local data file.');
       }
 
       let cloudNoteOk = true;
       if (user && isSupabaseConfigured()) {
         cloudNoteOk = await saveNoteToSupabase(noteItem, user.id);
+      } else if (localResult.readOnly) {
+        throw new Error(localResult.error || 'Filesystem is read-only and Supabase is offline.');
+      }
+
+      if (localResult.readOnly && !cloudNoteOk) {
+        throw new Error('Failed to save note to cloud (local filesystem is read-only).');
       }
 
       setSuccess(
@@ -241,13 +247,19 @@ export default function AdminNotesPage() {
 
       const { deleteNoteFromLocalFile } = await import('@/app/admin/actions');
       const localRes = await deleteNoteFromLocalFile(id);
-      if (!localRes.success) {
+      if (!localRes.success && !localRes.readOnly) {
         throw new Error(localRes.error || 'Failed to remove note from local file.');
       }
 
       let cloudOk = true;
       if (isSupabaseConfigured()) {
         cloudOk = await deleteNoteFromSupabase(id);
+      } else if (localRes.readOnly) {
+        throw new Error(localRes.error || 'Filesystem is read-only and Supabase is offline.');
+      }
+
+      if (localRes.readOnly && !cloudOk) {
+        throw new Error('Failed to remove note from cloud (local filesystem is read-only).');
       }
 
       setSuccess(

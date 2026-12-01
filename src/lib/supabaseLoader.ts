@@ -289,20 +289,3 @@ export async function saveCourseToSupabase(courseName: string): Promise<boolean>
     return false;
   }
 }
-
-export async function deleteUserAccount(userId: string): Promise<boolean> {
-  if (!isSupabaseConfigured()) return false;
-  try {
-    const { error } = await withSupabaseTimeout(
-      supabase.from('profiles').delete().eq('id', userId),
-      5000,
-    );
-    if (error) {
-      console.error('Error deleting user profile:', error);
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}

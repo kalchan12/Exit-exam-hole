@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
-import { isAdmin } from '@/lib/rbac';
+import { canManageQuestions, isAdmin } from '@/lib/rbac';
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -50,7 +50,10 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 
-    if (isAdmin(data.user)) {
+    const allowsModerator = request.nextUrl.pathname.startsWith('/admin/questions');
+    const checkRole = allowsModerator ? canManageQuestions : isAdmin;
+
+    if (checkRole(data.user)) {
       return response;
     }
 
@@ -59,7 +62,7 @@ export async function proxy(request: NextRequest) {
       4000,
     );
 
-    if (profileError || !profile || !isAdmin(profile.role)) {
+    if (profileError || !profile || !checkRole(profile.role)) {
       return NextResponse.redirect(new URL('/dashboard', request.url));
     }
 

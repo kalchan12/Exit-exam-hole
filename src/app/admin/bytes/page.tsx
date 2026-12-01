@@ -283,13 +283,19 @@ export default function AdminBytesPage() {
 
       const { saveByteToLocalFile } = await import('@/app/admin/actions');
       const localResult = await saveByteToLocalFile(byteItem);
-      if (!localResult.success) {
+      if (!localResult.success && !localResult.readOnly) {
         throw new Error(localResult.error || 'Failed to save byte locally.');
       }
 
       let cloudOk = true;
       if (user && isSupabaseConfigured()) {
         cloudOk = await saveByteToSupabase(byteItem, user.id);
+      } else if (localResult.readOnly) {
+        throw new Error(localResult.error || 'Filesystem is read-only and Supabase is offline.');
+      }
+
+      if (localResult.readOnly && !cloudOk) {
+        throw new Error('Failed to save byte to cloud (local filesystem is read-only).');
       }
 
       setSuccess(
@@ -321,13 +327,19 @@ export default function AdminBytesPage() {
 
       const { deleteByteFromLocalFile } = await import('@/app/admin/actions');
       const localResult = await deleteByteFromLocalFile(id);
-      if (!localResult.success) {
+      if (!localResult.success && !localResult.readOnly) {
         throw new Error(localResult.error || 'Failed to delete byte locally.');
       }
 
       let cloudOk = true;
       if (isSupabaseConfigured()) {
         cloudOk = await deleteByteFromSupabase(id);
+      } else if (localResult.readOnly) {
+        throw new Error(localResult.error || 'Filesystem is read-only and Supabase is offline.');
+      }
+
+      if (localResult.readOnly && !cloudOk) {
+        throw new Error('Failed to delete byte from cloud (local filesystem is read-only).');
       }
 
       setSuccess(

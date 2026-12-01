@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getAuthenticatedAdmin } from '@/lib/serverAuth';
+import { getAuthenticatedStaff } from '@/lib/serverAuth';
 
 export const metadata: Metadata = {
   title: 'Admin',
@@ -14,8 +14,8 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const admin = await getAuthenticatedAdmin();
-  if (!admin) {
+  const staff = await getAuthenticatedStaff();
+  if (!staff) {
     redirect('/dashboard');
   }
 
