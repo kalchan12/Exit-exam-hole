@@ -75,12 +75,29 @@ export default function RegisterPage() {
     if (!authLoading && user) router.replace('/dashboard');
   }, [user, authLoading, router]);
 
+  useEffect(() => {
+    return () => {
+      if (avatarPreview && avatarPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(avatarPreview);
+      }
+    };
+  }, [avatarPreview]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        setError('Avatar must be a PNG, JPEG, or WebP image.');
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        setError('Avatar image must be 2MB or smaller.');
+        return;
+      }
+      setError(null);
       setAvatarFile(file);
       setAvatarPreview(URL.createObjectURL(file));
     }
@@ -89,12 +106,16 @@ export default function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!formData.major || !majorList.includes(formData.major)) {
+      setError('Please select a valid academic major from the dropdown.');
+      return;
+    }
     if (formData.password !== formData.repeatPassword) {
       setError('Passwords do not match');
       return;
     }
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters');
       return;
     }
     setLoading(true);
@@ -174,7 +195,7 @@ export default function RegisterPage() {
               <div className="relative group shrink-0">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handleAvatarChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 rounded-full"
                 />
@@ -311,7 +332,7 @@ export default function RegisterPage() {
                   type="password"
                   name="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="••••••••"
@@ -327,7 +348,7 @@ export default function RegisterPage() {
                   type="password"
                   name="repeatPassword"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={formData.repeatPassword}
                   onChange={handleChange}
                   placeholder="••••••••"

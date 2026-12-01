@@ -1,11 +1,55 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  type ReactNode,
+} from 'react';
+import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { UserRole } from '@/lib/constants/admin';
+import { resetProgress } from '@/lib/progressManager';
 
-interface Profile {
+const ALLOWED_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
+
+function validateAvatarFile(file: File): string | null {
+  if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
+    return 'Avatar must be a PNG, JPEG, or WebP image.';
+  }
+  if (file.size > MAX_AVATAR_SIZE_BYTES) {
+    return 'Avatar image must be 2MB or smaller.';
+  }
+  return null;
+}
+
+function getSafeImageExtension(file: File): string {
+  if (file.type === 'image/png') return 'png';
+  if (file.type === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function clearSupabaseAuthStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+export interface Profile {
   username: string;
   full_name: string;
   major: string;
@@ -21,15 +65,21 @@ interface AuthContextType {
   loading: boolean;
   profileLoading: boolean;
   isGuest: boolean;
-  signUp: (email: string, password: string, profileData: {
-    username: string;
-    fullName: string;
-    major: string;
-    gender: string;
-    avatarFile?: File | null;
-  }) => Promise<{ error: string | null }>;
+  signUp: (
+    email: string,
+    password: string,
+    profileData: {
+      username: string;
+      fullName: string;
+      major: string;
+      gender: string;
+      avatarFile?: File | null;
+    },
+  ) => Promise<{ error: string | null }>;
   signIn: (usernameOrEmail: string, password: string) => Promise<{ error: string | null }>;
-  updateProfile: (profileData: Partial<Profile> & { avatarFile?: File }) => Promise<{ error: string | null }>;
+  updateProfile: (
+    profileData: Partial<Profile> & { avatarFile?: File },
+  ) => Promise<{ error: string | null }>;
   loginAsGuest: () => void;
   signOut: () => Promise<void>;
 }
@@ -60,188 +110,230 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const signingOutRef = useRef(false);
 
   const fetchProfile = useCallback(async (userId: string) => {
+    if (!isSupabaseConfigured()) return;
     setProfileLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
+      const { data, error } = await withSupabaseTimeout(
+        supabase
+          .from('profiles')
+          .select('username, full_name, major, gender, avatar_url, bio, role')
+          .eq('id', userId)
+          .single(),
+        4500,
+      );
 
       if (error) {
-        console.error('Error fetching profile:', error);
+        console.warn('Error fetching profile:', error.message);
       } else {
-        setProfile(data);
+        setProfile(data as Profile);
       }
     } catch (err) {
-      console.error('Unexpected error fetching profile:', err);
+      console.warn('Profile fetch failed or timed out:', err);
     } finally {
       setProfileLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    // Check local storage for guest mode
     if (typeof window !== 'undefined') {
-      const guest = localStorage.getItem('isGuest') === 'true';
-      setIsGuest(guest);
+      setIsGuest(localStorage.getItem('isGuest') === 'true');
     }
 
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (error) {
-        // If there's an error like Invalid Refresh Token, clear session
-        console.warn('Supabase session error:', error.message);
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('supabase.auth.token');
+    if (!isSupabaseConfigured()) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    withSupabaseTimeout(supabase.auth.getSession(), 4500)
+      .then(({ data: { session }, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.warn('Supabase session error:', error.message);
+          clearSupabaseAuthStorage();
         }
-      }
-      // Don't restore session if we're in the middle of signing out
-      if (signingOutRef.current) {
+        if (signingOutRef.current) {
+          setLoading(false);
+          return;
+        }
+        const currentUser = session?.user ?? null;
+        setUser(currentUser);
+        if (currentUser) {
+          fetchProfile(currentUser.id);
+        }
+        setLoading(false);
+      })
+      .catch(err => {
+        if (cancelled) return;
+        console.warn('Supabase session check failed/timed out:', err);
+        setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (signingOutRef.current) return;
+
+      if (event === 'SIGNED_OUT') {
+        setUser(null);
+        setProfile(null);
         setLoading(false);
         return;
       }
-      const currentUser = session?.user ?? null;
-      setUser(currentUser);
-      if (currentUser) {
-        fetchProfile(currentUser.id);
+
+      if (session?.user) {
+        const newUser = session.user;
+        setUser(newUser);
+        fetchProfile(newUser.id);
+        setIsGuest(false);
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('isGuest');
+        }
+      } else {
+        setUser(null);
+        setProfile(null);
       }
-      setLoading(false);
-    }).catch((err) => {
-      console.warn('Error fetching session:', err);
       setLoading(false);
     });
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        // Ignore all auth events while signing out to prevent re-login
-        if (signingOutRef.current) {
-          return;
-        }
-
-        if (event === 'SIGNED_OUT') {
-          setUser(null);
-          setProfile(null);
-          setLoading(false);
-          return;
-        }
-
-        if (session?.user) {
-          const newUser = session.user;
-          setUser(newUser);
-          fetchProfile(newUser.id);
-          setIsGuest(false);
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('isGuest');
-          }
-        } else {
-          setUser(null);
-          setProfile(null);
-        }
-        setLoading(false);
-      }
-    );
-
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, [fetchProfile]);
 
-  const signUp = useCallback(async (email: string, password: string, profileData: {
-    username: string;
-    fullName: string;
-    major: string;
-    gender: string;
-    avatarFile?: File | null;
-  }) => {
-    setLoading(true);
-    try {
-      let avatarUrl = null;
-
-      // 1. Upload avatar if provided
-      if (profileData.avatarFile) {
-        const fileExt = profileData.avatarFile.name.split('.').pop();
-        const fileName = `${Math.random()}.${fileExt}`;
-        const filePath = `${fileName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(filePath, profileData.avatarFile);
-
-        if (uploadError) {
-          console.error('Error uploading avatar:', uploadError);
-        } else {
-          const { data: { publicUrl } } = supabase.storage
-            .from('avatars')
-            .getPublicUrl(filePath);
-          avatarUrl = publicUrl;
-        }
-      }
-
-      // 2. Sign up user and pass metadata for the trigger to pick up
-      const { data: authData, error: authError } = await supabase.auth.signUp({ 
-        email, 
-        password,
-        options: {
-          data: {
-            username: profileData.username,
-            full_name: profileData.fullName,
-            major: profileData.major,
-            gender: profileData.gender,
-            avatar_url: avatarUrl,
-          }
-        }
-      });
-      
-      if (authError) {
-        setLoading(false);
-        return { error: authError.message };
-      }
-      if (!authData.user) {
-        setLoading(false);
-        return { error: 'Failed to create user' };
-      }
-
-      setLoading(false);
-      return { error: null };
-    } catch (err: unknown) {
-      setLoading(false);
-      return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
+  const uploadAvatarForUser = useCallback(async (userId: string, file: File) => {
+    const ext = getSafeImageExtension(file);
+    const filePath = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error: uploadError } = await withSupabaseTimeout(
+      supabase.storage.from('avatars').upload(filePath, file, {
+        contentType: file.type,
+        upsert: false,
+      }),
+      8000,
+    );
+    if (uploadError) {
+      return { url: null, error: uploadError.message };
     }
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    return { url: publicUrl, error: null };
   }, []);
 
-  const signIn = useCallback(async (usernameOrEmail: string, password: string) => {
-    setLoading(true);
-    try {
-      let emailToUse = usernameOrEmail;
-
-      if (!usernameOrEmail.includes('@')) {
-        const { data: profile, error: profileError } = await supabase
-          .from('profiles')
-          .select('email')
-          .eq('username', usernameOrEmail)
-          .single();
-          
-        if (profileError || !profile || !profile.email) {
-          setLoading(false);
-          return { error: 'Username not found' };
-        }
-        
-        emailToUse = profile.email;
+  const signUp = useCallback(
+    async (
+      email: string,
+      password: string,
+      profileData: {
+        username: string;
+        fullName: string;
+        major: string;
+        gender: string;
+        avatarFile?: File | null;
+      },
+    ) => {
+      if (!isSupabaseConfigured()) {
+        return { error: 'Cloud authentication is currently offline. Please use Guest Mode.' };
       }
 
-      const { error } = await supabase.auth.signInWithPassword({ 
-        email: emailToUse, 
-        password 
-      });
-      
-      if (error) {
+      if (profileData.avatarFile) {
+        const validationError = validateAvatarFile(profileData.avatarFile);
+        if (validationError) return { error: validationError };
+      }
+
+      setLoading(true);
+      try {
+        const { data: authData, error: authError } = await withSupabaseTimeout(
+          supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: {
+              data: {
+                username: profileData.username.trim(),
+                full_name: profileData.fullName.trim(),
+                major: profileData.major.trim(),
+                gender: profileData.gender,
+                avatar_url: null,
+              },
+            },
+          }),
+          8000,
+        );
+
+        if (authError) {
+          return { error: authError.message };
+        }
+        if (!authData.user) {
+          return { error: 'Failed to create user' };
+        }
+
+        // Only upload avatar after user creation & active session exist
+        if (profileData.avatarFile && authData.session) {
+          const uploaded = await uploadAvatarForUser(authData.user.id, profileData.avatarFile);
+          if (uploaded.url) {
+            await supabase
+              .from('profiles')
+              .update({ avatar_url: uploaded.url })
+              .eq('id', authData.user.id);
+          }
+        }
+
+        return { error: null };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
+      } finally {
         setLoading(false);
+      }
+    },
+    [uploadAvatarForUser],
+  );
+
+  const signIn = useCallback(async (usernameOrEmail: string, password: string) => {
+    if (!isSupabaseConfigured()) {
+      return { error: 'Cloud authentication is currently offline. Please use Guest Mode.' };
+    }
+
+    setLoading(true);
+    try {
+      const identifier = usernameOrEmail.trim();
+      let emailToUse = identifier;
+
+      if (!identifier.includes('@')) {
+        const { data: resolvedEmail, error: rpcError } = await withSupabaseTimeout(
+          supabase.rpc('get_email_by_username', { p_username: identifier }),
+          5000,
+        );
+
+        if (rpcError) {
+          return {
+            error:
+              'Unable to resolve username while backend is unreachable. Try signing in with email or Guest Mode.',
+          };
+        }
+        if (!resolvedEmail || typeof resolvedEmail !== 'string') {
+          return { error: 'Invalid username or password' };
+        }
+        emailToUse = resolvedEmail;
+      }
+
+      const { error } = await withSupabaseTimeout(
+        supabase.auth.signInWithPassword({
+          email: emailToUse,
+          password,
+        }),
+        6000,
+      );
+
+      if (error) {
         return { error: error.message };
       }
       return { error: null };
     } catch (err: unknown) {
-      setLoading(false);
       return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -250,104 +342,105 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('isGuest', 'true');
     }
     setIsGuest(true);
+    setUser(null);
     setProfile(null);
   }, []);
 
-  const updateProfile = useCallback(async (profileData: Partial<Profile> & { avatarFile?: File }) => {
-    if (!user) return { error: 'No user logged in' };
-    
-    setProfileLoading(true);
-    let avatarUrl = profileData.avatar_url;
+  const updateProfile = useCallback(
+    async (profileData: Partial<Profile> & { avatarFile?: File }) => {
+      if (!user) return { error: 'No user logged in' };
+      if (!isSupabaseConfigured()) {
+        return { error: 'Cloud backend is offline; profile changes cannot be saved right now.' };
+      }
 
-    try {
       if (profileData.avatarFile) {
-        const fileExt = profileData.avatarFile.name.split('.').pop();
-        const fileName = `${user.id}-${Math.random()}.${fileExt}`;
-        const filePath = `${fileName}`;
+        const validationError = validateAvatarFile(profileData.avatarFile);
+        if (validationError) return { error: validationError };
+      }
 
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(filePath, profileData.avatarFile);
+      setProfileLoading(true);
+      try {
+        let avatarUrl = profileData.avatar_url;
 
-        if (uploadError) {
-          console.error('Error uploading avatar:', uploadError);
-          setProfileLoading(false);
-          return { error: `Failed to upload photo: ${uploadError.message}` };
+        if (profileData.avatarFile) {
+          const uploaded = await uploadAvatarForUser(user.id, profileData.avatarFile);
+          if (uploaded.error || !uploaded.url) {
+            return { error: `Failed to upload photo: ${uploaded.error || 'Unknown error'}` };
+          }
+          avatarUrl = uploaded.url;
         }
 
-        const { data: { publicUrl } } = supabase.storage
-          .from('avatars')
-          .getPublicUrl(filePath);
-        avatarUrl = publicUrl;
-      }
+        // Explicitly whitelist editable columns (never allow role/id mass-assignment)
+        const finalUpdateData: Record<string, unknown> = {
+          updated_at: new Date().toISOString(),
+        };
+        if (profileData.full_name !== undefined) finalUpdateData.full_name = profileData.full_name.trim();
+        if (profileData.username !== undefined) finalUpdateData.username = profileData.username.trim();
+        if (profileData.major !== undefined) finalUpdateData.major = profileData.major.trim();
+        if (profileData.gender !== undefined) finalUpdateData.gender = profileData.gender;
+        if (profileData.bio !== undefined) finalUpdateData.bio = profileData.bio;
+        if (avatarUrl !== undefined) finalUpdateData.avatar_url = avatarUrl;
 
-      const updateData = { ...profileData };
-      delete updateData.avatarFile;
-      const finalUpdateData = {
-        ...updateData,
-        avatar_url: avatarUrl,
-        updated_at: new Date().toISOString(),
-      };
+        const { error: profileError } = await withSupabaseTimeout(
+          supabase.from('profiles').update(finalUpdateData).eq('id', user.id),
+          6000,
+        );
 
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update(finalUpdateData)
-        .eq('id', user.id);
+        if (profileError) {
+          return { error: profileError.message };
+        }
 
-      if (profileError) {
-        console.error('Error updating profile:', profileError);
+        await fetchProfile(user.id);
+        return { error: null };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
+      } finally {
         setProfileLoading(false);
-        return { error: profileError.message };
       }
-
-      await fetchProfile(user.id);
-      return { error: null };
-    } catch (err: unknown) {
-      console.error('Unexpected error during profile update:', err);
-      return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
-    } finally {
-      setProfileLoading(false);
-    }
-  }, [user, fetchProfile]);
+    },
+    [user, fetchProfile, uploadAvatarForUser],
+  );
 
   const signOut = useCallback(async () => {
-    // 1. Set signing out flag to prevent auth listener from re-setting user
     signingOutRef.current = true;
 
-    // 2. Clear all local state
     if (typeof window !== 'undefined') {
       localStorage.removeItem('isGuest');
+      clearSupabaseAuthStorage();
     }
+    resetProgress();
     setIsGuest(false);
     setUser(null);
     setProfile(null);
 
-    // 3. Clear session on Supabase FIRST, then redirect
-    try {
-      await supabase.auth.signOut();
-    } catch (err) {
-      console.error('Error signing out:', err);
+    if (isSupabaseConfigured()) {
+      try {
+        await withSupabaseTimeout(supabase.auth.signOut(), 4000);
+      } catch (err) {
+        console.warn('Error signing out:', err);
+      }
     }
 
-    // 4. Redirect to login after session is fully cleared
     if (typeof window !== 'undefined') {
       window.location.href = '/auth/login';
     }
   }, []);
 
   return (
-    <AuthContext.Provider value={{ 
-      user, 
-      profile, 
-      loading, 
-      profileLoading, 
-      isGuest, 
-      signUp, 
-      signIn, 
-      updateProfile, 
-      loginAsGuest, 
-      signOut 
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        loading,
+        profileLoading,
+        isGuest,
+        signUp,
+        signIn,
+        updateProfile,
+        loginAsGuest,
+        signOut,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
