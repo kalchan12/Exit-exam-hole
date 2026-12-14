@@ -409,10 +409,11 @@ export default function AdminNotesPage() {
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="label-text">
+                    <label htmlFor="note-title" className="label-text">
                       Title <span className="text-primary">*</span>
                     </label>
                     <input
+                      id="note-title"
                       type="text"
                       value={title}
                       onChange={e => setTitle(e.target.value)}
@@ -426,16 +427,20 @@ export default function AdminNotesPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="label-text">
-                      GitHub Markdown URL <span className="text-primary">*</span>
+                    <label htmlFor="note-github-url" className="label-text">
+                      GitHub Markdown URL{' '}
+                      {(!editingNoteId || Boolean(githubUrl.trim())) && (
+                        <span className="text-primary">*</span>
+                      )}
                     </label>
                     <input
+                      id="note-github-url"
                       type="text"
                       value={githubUrl}
                       onChange={e => setGithubUrl(e.target.value)}
                       placeholder="https://raw.githubusercontent.com/.../note.md"
                       className="input-field"
-                      required
+                      required={!editingNoteId}
                     />
                     <p className="text-label-xs text-on-surface-variant mt-1">
                       Supports github.com/blob or raw.githubusercontent.com HTTPS links.

@@ -1,8 +1,7 @@
 'use client';
 
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { normalizeYouTubeEmbedUrl, toSafeHref, toSafeImageUrl } from '@/lib/sanitizeUrl';
+import { normalizeYouTubeEmbedUrl, toSafeImageUrl } from '@/lib/sanitizeUrl';
+import SafeMarkdown from '@/components/ui/SafeMarkdown';
 
 interface BytePreviewData {
   topic?: string;
@@ -94,30 +93,11 @@ export default function BytePreview({
           ))}
 
           <div className="prose max-w-none text-on-surface leading-relaxed prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ src, alt, ...props }) => {
-                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                  if (!safeSrc) return null;
-                  return (
-                    <img
-                      {...props}
-                      src={safeSrc}
-                      alt={alt || 'Preview diagram'}
-                      className="rounded-xl border border-outline-variant max-h-96 object-contain"
-                    />
-                  );
-                },
-                a: ({ href, children, ...props }) => (
-                  <a {...props} href={toSafeHref(href)} target="_blank" rel="noopener noreferrer">
-                    {children}
-                  </a>
-                ),
-              }}
-            >
-              {previewData.content || ''}
-            </ReactMarkdown>
+            <SafeMarkdown
+              content={previewData.content || ''}
+              imgClassName="rounded-xl border border-outline-variant max-h-96 object-contain"
+              imgAltFallback="Preview diagram"
+            />
           </div>
 
           {extraImages.length > 0 && (

@@ -9,6 +9,7 @@ import { canManageQuestions, isAdmin } from '@/lib/rbac';
 import { getNotes, getBytes, isBackendOffline } from '@/lib/dataLoader';
 import { getUnreadCount, NOTIFICATIONS_UPDATED_EVENT } from '@/lib/notifications';
 import { getProgress, PROGRESS_UPDATED_EVENT } from '@/lib/progressManager';
+import { toSafeImageUrl } from '@/lib/sanitizeUrl';
 import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import { X } from 'lucide-react';
 
@@ -292,9 +293,9 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
     setExpandedGroups(next);
   };
 
-  useEffect(() => {
-    setIsMobileOpen(false);
-  }, [pathname]);
+  const avatarUrl = toSafeImageUrl(profile?.avatar_url);
+  const displayUsername =
+    profile?.username || user?.user_metadata?.username || userEmail.split('@')[0];
 
   const sidebarContent = (
     <div className="flex flex-col h-full">
@@ -446,12 +447,17 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
         <div className="absolute top-0 left-4 right-4 h-px bg-gradient-to-r from-transparent via-primary/10 to-transparent pointer-events-none" />
         {user && (
           <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-1'}`}>
-            <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center flex-shrink-0 text-on-primary-container text-sm font-bold">
-              {userEmail[0]?.toUpperCase()}
+            <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center flex-shrink-0 text-on-primary-container text-sm font-bold overflow-hidden">
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarUrl} alt={displayUsername || 'Avatar'} className="w-full h-full object-cover" />
+              ) : (
+                (displayUsername?.[0] || userEmail[0] || 'U').toUpperCase()
+              )}
             </div>
             {!isCollapsed && (
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-on-surface truncate">{user.user_metadata?.username || userEmail.split('@')[0]}</p>
+                <p className="text-sm font-medium text-on-surface truncate">{displayUsername}</p>
                 <button onClick={signOut} className="text-[10px] font-medium text-on-surface-variant hover:text-error transition-colors">Sign Out</button>
               </div>
             )}

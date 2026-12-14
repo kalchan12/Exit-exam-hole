@@ -54,3 +54,28 @@ export function normalizeVideoUrlOrThrow(rawUrl: string): string {
   }
   return embed;
 }
+
+const ALLOWED_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
+
+/**
+ * Validates an avatar image file for allowed MIME types and max size (2MB).
+ */
+export function validateAvatarFile(file: File): string | null {
+  if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
+    return 'Avatar must be a PNG, JPEG, or WebP image.';
+  }
+  if (file.size > MAX_AVATAR_SIZE_BYTES) {
+    return 'Avatar image must be 2MB or smaller.';
+  }
+  return null;
+}
+
+/**
+ * Maps a validated image MIME type to a safe file extension.
+ */
+export function getSafeImageExtension(file: File): string {
+  if (file.type === 'image/png') return 'png';
+  if (file.type === 'image/webp') return 'webp';
+  return 'jpg';
+}

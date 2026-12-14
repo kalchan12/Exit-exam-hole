@@ -1,12 +1,11 @@
 'use client';
 
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { Check, X as XIcon, ChevronLeft, ChevronRight, Flag } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
 import { DIFFICULTY_COLORS } from '@/lib/constants/exam';
 import { XP_CORRECT_ANSWER } from '@/lib/constants/game';
 import { toSafeImageUrl } from '@/lib/sanitizeUrl';
+import SafeMarkdown from '@/components/ui/SafeMarkdown';
 
 interface ExamQuestionPanelProps {
   question: Question;
@@ -81,28 +80,15 @@ export default function ExamQuestionPanel({
         </div>
 
         <div className="text-body-lg text-on-surface leading-relaxed prose prose-lg max-w-none prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              img: ({ src, alt, ...props }) => {
-                const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                if (!safeSrc) return null;
-                return (
-                  <img
-                    {...props}
-                    src={safeSrc}
-                    alt={alt || 'Question diagram'}
-                    className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-6 border border-outline-variant shadow-sm"
-                  />
-                );
-              },
-              p: ({ children }) => <p className="font-medium leading-relaxed">{children}</p>,
-            }}
-          >
-            {question.question}
-          </ReactMarkdown>
+          <SafeMarkdown
+            content={question.question}
+            imgClassName="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-6 border border-outline-variant shadow-sm"
+            imgAltFallback="Question diagram"
+            paragraphClassName="font-medium leading-relaxed"
+          />
 
           {extraImage && (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={extraImage}
               alt="Question diagram"
@@ -175,25 +161,10 @@ export default function ExamQuestionPanel({
               Detailed Analysis
             </span>
             <div className="text-body-base text-on-surface-variant leading-relaxed prose prose-sm max-w-none prose-p:text-on-surface-variant prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  img: ({ src, alt, ...props }) => {
-                    const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                    if (!safeSrc) return null;
-                    return (
-                      <img
-                        {...props}
-                        src={safeSrc}
-                        alt={alt || 'Explanation diagram'}
-                        className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
-                      />
-                    );
-                  },
-                }}
-              >
-                {question.explanation}
-              </ReactMarkdown>
+              <SafeMarkdown
+                content={question.explanation}
+                imgAltFallback="Explanation diagram"
+              />
             </div>
           </div>
         )}

@@ -1,5 +1,7 @@
 'use client';
 
+import { useId } from 'react';
+
 interface InputGroupProps {
   label: string;
   value: string;
@@ -15,12 +17,14 @@ export default function InputGroup({
   placeholder,
   required = false,
 }: InputGroupProps) {
+  const id = useId();
   return (
     <div className="space-y-1 flex-1 w-full">
-      <label className="label-text">
+      <label htmlFor={id} className="label-text">
         {label} {required && <span className="text-primary">*</span>}
       </label>
       <input
+        id={id}
         type="text"
         required={required}
         value={value}

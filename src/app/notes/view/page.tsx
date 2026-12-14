@@ -2,21 +2,21 @@
 
 import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import Link from 'next/link';
-import { getNotes, saveCustomNote, type Note } from '@/lib/dataLoader';
+import { getNotes, invalidateNotesCache, saveCustomNote, type Note } from '@/lib/dataLoader';
 import { recordNoteCompleted, getProgress, syncProgressToRemote } from '@/lib/progressManager';
 import { useAuth } from '@/components/AuthProvider';
 import { isAdmin } from '@/lib/rbac';
+import { isSupabaseConfigured } from '@/lib/supabaseClient';
+import { saveNoteToSupabase } from '@/lib/supabaseLoader';
 import { fetchGitHubNote } from '@/lib/githubFetcher';
 import { extractChapterNum, formatDate } from '@/lib/utils';
 import {
   normalizeYouTubeEmbedUrl,
-  resolveMarkdownImageUrl,
   toSafeHref,
   toSafeImageUrl,
 } from '@/lib/sanitizeUrl';
+import SafeMarkdown from '@/components/ui/SafeMarkdown';
 import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
 import {
   ChevronLeft,
@@ -138,7 +138,23 @@ function NoteViewContent() {
     }
   };
 
-  const handleEditSave = () => {
+  const persistUpdatedNote = async (updated: Note) => {
+    saveCustomNote(updated);
+    invalidateNotesCache();
+    if (isAdmin(profile ?? user)) {
+      try {
+        const { saveNoteToLocalFile } = await import('@/app/admin/actions');
+        await saveNoteToLocalFile(updated);
+      } catch {
+        /* ignore read-only FS errors */
+      }
+      if (user && isSupabaseConfigured()) {
+        await saveNoteToSupabase(updated, user.id);
+      }
+    }
+  };
+
+  const handleEditSave = async () => {
     if (!note || !editVideoUrl.trim()) return;
     const normalized = normalizeYouTubeEmbedUrl(editVideoUrl.trim());
     if (!normalized) {
@@ -151,8 +167,17 @@ function NoteViewContent() {
     const newUrls = [...currentUrls, normalized];
     const updated = { ...note, videoUrls: newUrls, videoUrl: newUrls[0] };
     setNote(updated);
-    saveCustomNote(updated);
     setEditVideoUrl('');
+    await persistUpdatedNote(updated);
+  };
+
+  const handleRemoveVideo = async (videoToRemove: string) => {
+    if (!note) return;
+    const currentUrls = note.videoUrls || (note.videoUrl ? [note.videoUrl] : []);
+    const newUrls = currentUrls.filter(v => normalizeYouTubeEmbedUrl(v) !== videoToRemove && v !== videoToRemove);
+    const updated = { ...note, videoUrls: newUrls, videoUrl: newUrls[0] || undefined };
+    setNote(updated);
+    await persistUpdatedNote(updated);
   };
 
   if (loading) {
@@ -271,9 +296,17 @@ function NoteViewContent() {
                 {safeVideos.map((v, i) => (
                   <span
                     key={v}
-                    className="text-label-xs px-2 py-1 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface-variant truncate max-w-[200px]"
+                    className="inline-flex items-center gap-1.5 text-label-xs px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface-variant"
                   >
-                    Video {i + 1}
+                    <span>Video {i + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveVideo(v)}
+                      aria-label={`Remove Video ${i + 1}`}
+                      className="text-error hover:underline font-bold"
+                    >
+                      ×
+                    </button>
                   </span>
                 ))}
               </div>
@@ -314,38 +347,12 @@ function NoteViewContent() {
         {/* Full content */}
         <div className="p-8 sm:p-10">
           <div className="prose max-w-none text-on-surface leading-relaxed text-body-base prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant prose-a:text-primary">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ src, alt, ...props }) => {
-                  const resolved =
-                    typeof src === 'string'
-                      ? resolveMarkdownImageUrl(src, note.githubUrl)
-                      : null;
-                  if (!resolved) return null;
-                  return (
-                    <img
-                      {...props}
-                      src={resolved}
-                      alt={alt || 'Note diagram'}
-                      className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
-                    />
-                  );
-                },
-                a: ({ href, children, ...props }) => (
-                  <a
-                    {...props}
-                    href={toSafeHref(href)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {children}
-                  </a>
-                ),
-              }}
-            >
-              {bodyContent}
-            </ReactMarkdown>
+            <SafeMarkdown
+              content={bodyContent}
+              sourceGitHubUrl={note.githubUrl}
+              imgClassName="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
+              imgAltFallback="Note diagram"
+            />
           </div>
 
           {extraImages.length > 0 && (

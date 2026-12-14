@@ -25,13 +25,13 @@ export default function SelectionCard({
           : 'border-outline-variant hover:border-secondary/50'
       }`}
     >
-      <div className="text-3xl mb-3 group-hover:scale-110 group-hover:-translate-y-1 transition-all origin-left">
+      <span className="block text-3xl mb-3 group-hover:scale-110 group-hover:-translate-y-1 transition-all origin-left">
         {icon}
-      </div>
-      <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-1 leading-tight">
+      </span>
+      <span className="block text-headline-xl-mobile font-bold text-on-surface mb-1 leading-tight">
         {title}
-      </h3>
-      <p className="text-label-xs text-on-surface-variant leading-relaxed pr-4">{desc}</p>
+      </span>
+      <span className="block text-label-xs text-on-surface-variant leading-relaxed pr-4">{desc}</span>
     </button>
   );
 }

@@ -317,11 +317,11 @@ function BytesContent() {
                     <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Folder className="w-4 h-4 text-primary" />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2 leading-snug">
+                    <span className="block flex-1 min-w-0">
+                      <span className="block text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2 leading-snug">
                         {course}
-                      </h3>
-                    </div>
+                      </span>
+                    </span>
                   </div>
 
                   <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between text-label-sm font-bold tracking-wider text-on-surface-variant">
@@ -354,11 +354,11 @@ function BytesContent() {
                     <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Folder className="w-4 h-4 text-primary" />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2 leading-snug">
+                    <span className="block flex-1 min-w-0">
+                      <span className="block text-body-base font-bold text-on-surface group-hover:text-primary transition-colors line-clamp-2 leading-snug">
                         {sub}
-                      </h3>
-                    </div>
+                      </span>
+                    </span>
                   </div>
 
                   <div className="mt-auto pt-3 border-t border-outline-variant flex items-center justify-between text-label-sm font-bold tracking-wider text-on-surface-variant">

@@ -3,8 +3,6 @@
 import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { useMounted } from '@/hooks/useMounted';
 import { getQuestions, isBackendOffline, type Question } from '@/lib/dataLoader';
 import {
@@ -17,6 +15,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { shuffleArray } from '@/lib/utils';
 import { toSafeImageUrl } from '@/lib/sanitizeUrl';
+import SafeMarkdown from '@/components/ui/SafeMarkdown';
 import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
 import {
   ChevronLeft,
@@ -370,26 +369,13 @@ function PracticeContent() {
           </div>
 
           <div className="text-body-lg text-on-surface prose prose-base max-w-none prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ src, alt, ...props }) => {
-                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                  if (!safeSrc) return null;
-                  return (
-                    <img
-                      {...props}
-                      src={safeSrc}
-                      alt={alt || 'Question diagram'}
-                      className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant"
-                    />
-                  );
-                },
-              }}
-            >
-              {currentQuestion.question}
-            </ReactMarkdown>
+            <SafeMarkdown
+              content={currentQuestion.question}
+              imgClassName="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant"
+              imgAltFallback="Question diagram"
+            />
             {extraImage && (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={extraImage}
                 alt="Question diagram"
@@ -458,25 +444,10 @@ function PracticeContent() {
                 </span>
               </div>
               <div className="text-body-base text-on-surface-variant prose prose-sm max-w-none prose-p:text-on-surface-variant">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    img: ({ src, alt, ...props }) => {
-                      const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                      if (!safeSrc) return null;
-                      return (
-                        <img
-                          {...props}
-                          src={safeSrc}
-                          alt={alt || 'Explanation diagram'}
-                          className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
-                        />
-                      );
-                    },
-                  }}
-                >
-                  {currentQuestion.explanation || `Correct answer: ${currentQuestion.answer}`}
-                </ReactMarkdown>
+                <SafeMarkdown
+                  content={currentQuestion.explanation || `Correct answer: ${currentQuestion.answer}`}
+                  imgAltFallback="Explanation diagram"
+                />
               </div>
             </div>
           )}

@@ -35,12 +35,12 @@ export default function FolderCard({
         </svg>
       </div>
       <div className="min-w-0 flex-1">
-        <h3 className="text-on-surface font-bold text-label-sm truncate leading-tight group-hover:text-primary transition-colors">
+        <span className="block text-on-surface font-bold text-label-sm truncate leading-tight group-hover:text-primary transition-colors">
           {name}
-        </h3>
-        <p className="text-on-surface-variant text-label-xs font-medium mt-1">
+        </span>
+        <span className="block text-on-surface-variant text-label-xs font-medium mt-1">
           {count} {count === 1 ? unitLabel : `${unitLabel}s`}
-        </p>
+        </span>
       </div>
     </button>
   );

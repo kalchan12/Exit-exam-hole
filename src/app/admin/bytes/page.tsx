@@ -408,15 +408,26 @@ export default function AdminBytesPage() {
       saveCustomByte(updatedByte);
       const { saveByteToLocalFile } = await import('@/app/admin/actions');
       const localResult = await saveByteToLocalFile(updatedByte);
-      if (!localResult.success) {
+      if (!localResult.success && !localResult.readOnly) {
         throw new Error(localResult.error || 'Failed to save byte locally.');
       }
 
+      let cloudOk = true;
       if (user && isSupabaseConfigured()) {
-        await saveByteToSupabase(updatedByte, user.id);
+        cloudOk = await saveByteToSupabase(updatedByte, user.id);
+      } else if (localResult.readOnly) {
+        throw new Error(localResult.error || 'Filesystem is read-only and Supabase is offline.');
       }
 
-      setSuccess(`Refreshed "${byte.title}" from GitHub!`);
+      if (localResult.readOnly && !cloudOk) {
+        throw new Error('Failed to sync refreshed byte to cloud (local filesystem is read-only).');
+      }
+
+      setSuccess(
+        cloudOk
+          ? `Refreshed "${byte.title}" from GitHub!`
+          : `Refreshed "${byte.title}" locally (cloud sync unavailable).`,
+      );
       await loadData();
       setTimeout(() => setSuccess(''), 2500);
     } catch (err: unknown) {

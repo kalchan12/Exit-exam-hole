@@ -418,14 +418,14 @@ function NotesContent() {
                     )}
                   </div>
 
-                  <h3 className="text-body-base font-bold text-on-surface mb-2 group-hover:text-primary transition-colors line-clamp-2">
+                  <span className="block text-body-base font-bold text-on-surface mb-2 group-hover:text-primary transition-colors line-clamp-2">
                     {course}
-                  </h3>
+                  </span>
 
                   {courseNotes.length === 0 && (
-                    <p className="text-label-sm text-on-surface-variant flex-1 italic">
+                    <span className="block text-label-sm text-on-surface-variant flex-1 italic">
                       No chapters yet
-                    </p>
+                    </span>
                   )}
 
                   <div className="mt-auto pt-4 border-t border-outline-variant flex items-center justify-between text-label-sm font-bold tracking-wider text-on-surface-variant">

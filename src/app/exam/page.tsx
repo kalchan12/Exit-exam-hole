@@ -628,13 +628,13 @@ function ExamContent() {
                     )}
                   </div>
 
-                  <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors">
+                  <span className="block text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors">
                     {dept}
-                  </h3>
+                  </span>
 
-                  <p className="text-label-sm text-on-surface-variant flex-1 mb-4">
+                  <span className="block text-label-sm text-on-surface-variant flex-1 mb-4">
                     {sources.length} exam set{sources.length !== 1 ? 's' : ''} configured
-                  </p>
+                  </span>
 
                   <div className="flex items-center gap-2 mt-auto">
                     <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
@@ -785,12 +785,12 @@ function ExamContent() {
                     <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
                       {is2017 ? '🎓' : meta.icon}
                     </div>
-                    <h3 className="text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left pr-6">
+                    <span className="block text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left pr-6">
                       {topic}
-                    </h3>
-                    <p className="text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
+                    </span>
+                    <span className="block text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
                       {displayDesc}
-                    </p>
+                    </span>
                     <div className="flex items-center gap-2 mt-auto">
                       <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
                       <span className="text-label-xs text-on-surface-variant">Questions</span>

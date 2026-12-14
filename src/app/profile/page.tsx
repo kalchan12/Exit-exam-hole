@@ -4,6 +4,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { getProgress, PROGRESS_UPDATED_EVENT } from '@/lib/progressManager';
 import { getLevel } from '@/lib/gamification';
 import { DEPARTMENT_SOURCES } from '@/lib/constants/departments';
+import { validateAvatarFile } from '@/lib/utils';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import Link from 'next/link';
@@ -101,12 +102,9 @@ export default function ProfilePage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-        setUpdateError('Avatar must be a PNG, JPEG, or WebP image.');
-        return;
-      }
-      if (file.size > 2 * 1024 * 1024) {
-        setUpdateError('Avatar image must be 2MB or smaller.');
+      const validationError = validateAvatarFile(file);
+      if (validationError) {
+        setUpdateError(validationError);
         return;
       }
       setUpdateError(null);
@@ -118,6 +116,15 @@ export default function ProfilePage() {
   const handleSave = async () => {
     setUpdateError(null);
     setUpdateSuccess(false);
+
+    if (!formData.fullName.trim()) {
+      setUpdateError('Full name cannot be empty.');
+      return;
+    }
+    if (formData.username.trim().length < 2) {
+      setUpdateError('Username must be at least 2 characters.');
+      return;
+    }
 
     const result = await updateProfile({
       full_name: formData.fullName,
@@ -340,6 +347,7 @@ export default function ProfilePage() {
                     <input
                       id="profile-full-name"
                       type="text"
+                      required
                       value={formData.fullName}
                       onChange={e => setFormData({ ...formData, fullName: e.target.value })}
                       placeholder="Full Name"
@@ -359,6 +367,8 @@ export default function ProfilePage() {
                     <input
                       id="profile-username"
                       type="text"
+                      required
+                      minLength={2}
                       value={formData.username}
                       onChange={e => setFormData({ ...formData, username: e.target.value })}
                       className="input-field"

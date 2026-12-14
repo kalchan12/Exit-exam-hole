@@ -8,6 +8,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useTheme } from '@/components/ThemeProvider';
 import { Sun, Moon } from 'lucide-react';
 import { DEPARTMENT_SOURCES } from '@/lib/dataLoader';
+import { validateAvatarFile } from '@/lib/utils';
 
 function PasswordStrength({ password }: { password: string }) {
   if (!password) return null;
@@ -99,12 +100,9 @@ export default function RegisterPage() {
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-        setError('Avatar must be a PNG, JPEG, or WebP image.');
-        return;
-      }
-      if (file.size > 2 * 1024 * 1024) {
-        setError('Avatar image must be 2MB or smaller.');
+      const validationError = validateAvatarFile(file);
+      if (validationError) {
+        setError(validationError);
         return;
       }
       setError(null);
@@ -137,8 +135,11 @@ export default function RegisterPage() {
         gender: formData.gender,
         avatarFile: avatarFile,
       });
-      if (result.error) setError(result.error);
-      else {
+      if (result.error) {
+        setError(result.error);
+      } else if (result.hasSession) {
+        router.replace('/dashboard');
+      } else {
         setSuccess(true);
         redirectTimerRef.current = setTimeout(() => router.push('/auth/login'), 3000);
       }

@@ -75,10 +75,11 @@ export default function ByteConfigForm({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-4">
           <div>
-            <label className="label-text">
+            <label htmlFor="byte-title" className="label-text">
               Specific Title <span className="text-primary">*</span>
             </label>
             <input
+              id="byte-title"
               type="text"
               value={title}
               onChange={e => onTitleChange(e.target.value)}
@@ -89,8 +90,9 @@ export default function ByteConfigForm({
           </div>
 
           <div>
-            <label className="label-text">Sub-topic</label>
+            <label htmlFor="byte-subtopic" className="label-text">Sub-topic</label>
             <input
+              id="byte-subtopic"
               type="text"
               value={subTopic}
               onChange={e => onSubTopicChange(e.target.value)}
@@ -123,8 +125,9 @@ export default function ByteConfigForm({
 
           {onRelatedQuestionIdsTextChange && (
             <div>
-              <label className="label-text">Related Question IDs (comma-separated, optional)</label>
+              <label htmlFor="byte-related-ids" className="label-text">Related Question IDs (comma-separated, optional)</label>
               <input
+                id="byte-related-ids"
                 type="text"
                 value={relatedQuestionIdsText || ''}
                 onChange={e => onRelatedQuestionIdsTextChange(e.target.value)}
@@ -159,10 +162,11 @@ export default function ByteConfigForm({
           {sourceType === 'github' && (
             <div className="space-y-2 animate-in fade-in duration-200">
               <div>
-                <label className="label-text">
+                <label htmlFor="byte-github-url" className="label-text">
                   GitHub Raw URL (.md) <span className="text-primary">*</span>
                 </label>
                 <input
+                  id="byte-github-url"
                   type="text"
                   value={githubUrl}
                   onChange={e => onGithubUrlChange(e.target.value)}
@@ -187,10 +191,11 @@ export default function ByteConfigForm({
 
           {sourceType === 'manual' && (
             <div className="space-y-2 animate-in fade-in duration-200">
-              <label className="label-text">
+              <label htmlFor="byte-manual-body" className="label-text">
                 Markdown Body <span className="text-primary">*</span>
               </label>
               <textarea
+                id="byte-manual-body"
                 value={manualContent}
                 onChange={e => onManualContentChange(e.target.value)}
                 placeholder="# Write lesson content using Markdown..."

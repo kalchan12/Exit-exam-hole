@@ -13,25 +13,7 @@ import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supab
 import type { User } from '@supabase/supabase-js';
 import type { UserRole } from '@/lib/constants/admin';
 import { resetProgress } from '@/lib/progressManager';
-
-const ALLOWED_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
-
-function validateAvatarFile(file: File): string | null {
-  if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
-    return 'Avatar must be a PNG, JPEG, or WebP image.';
-  }
-  if (file.size > MAX_AVATAR_SIZE_BYTES) {
-    return 'Avatar image must be 2MB or smaller.';
-  }
-  return null;
-}
-
-function getSafeImageExtension(file: File): string {
-  if (file.type === 'image/png') return 'png';
-  if (file.type === 'image/webp') return 'webp';
-  return 'jpg';
-}
+import { getSafeImageExtension, validateAvatarFile } from '@/lib/utils';
 
 function clearSupabaseAuthStorage(): void {
   if (typeof window === 'undefined') return;
@@ -75,7 +57,7 @@ interface AuthContextType {
       gender: string;
       avatarFile?: File | null;
     },
-  ) => Promise<{ error: string | null }>;
+  ) => Promise<{ error: string | null; hasSession?: boolean }>;
   signIn: (usernameOrEmail: string, password: string) => Promise<{ error: string | null }>;
   updateProfile: (
     profileData: Partial<Profile> & { avatarFile?: File },
@@ -289,7 +271,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        return { error: null };
+        return { error: null, hasSession: Boolean(authData.session) };
       } catch (err: unknown) {
         return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
       } finally {
@@ -327,7 +309,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         emailToUse = resolvedEmail;
       }
 
-      const { error } = await withSupabaseTimeout(
+      const { data: signInData, error } = await withSupabaseTimeout(
         supabase.auth.signInWithPassword({
           email: emailToUse,
           password,
@@ -338,13 +320,21 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       if (error) {
         return { error: error.message };
       }
+      if (signInData.user) {
+        setUser(signInData.user);
+        setIsGuest(false);
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('isGuest');
+        }
+        void fetchProfile(signInData.user.id);
+      }
       return { error: null };
     } catch (err: unknown) {
       return { error: err instanceof Error ? err.message : 'An unexpected error occurred' };
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchProfile]);
 
   const loginAsGuest = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -383,8 +373,18 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         const finalUpdateData: Record<string, unknown> = {
           updated_at: new Date().toISOString(),
         };
-        if (profileData.full_name !== undefined) finalUpdateData.full_name = profileData.full_name.trim();
-        if (profileData.username !== undefined) finalUpdateData.username = profileData.username.trim();
+        if (profileData.full_name !== undefined) {
+          const trimmedName = profileData.full_name.trim();
+          if (!trimmedName) return { error: 'Full name cannot be empty.' };
+          finalUpdateData.full_name = trimmedName;
+        }
+        if (profileData.username !== undefined) {
+          const trimmedUsername = profileData.username.trim();
+          if (trimmedUsername.length < 2) {
+            return { error: 'Username must be at least 2 characters.' };
+          }
+          finalUpdateData.username = trimmedUsername;
+        }
         if (profileData.major !== undefined) finalUpdateData.major = profileData.major.trim();
         if (profileData.gender !== undefined) finalUpdateData.gender = profileData.gender;
         if (profileData.bio !== undefined) finalUpdateData.bio = profileData.bio;

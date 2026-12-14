@@ -2,8 +2,6 @@
 
 import { Suspense, useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import Link from 'next/link';
 import { getBytes, getQuestions, type Byte, type Question } from '@/lib/dataLoader';
 import { fetchGitHubByte } from '@/lib/githubFetcher';
@@ -17,10 +15,9 @@ import { useAuth } from '@/components/AuthProvider';
 import { formatDate } from '@/lib/utils';
 import {
   normalizeYouTubeEmbedUrl,
-  resolveMarkdownImageUrl,
-  toSafeHref,
   toSafeImageUrl,
 } from '@/lib/sanitizeUrl';
+import SafeMarkdown from '@/components/ui/SafeMarkdown';
 import { PageSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ChevronLeft, ChevronRight, CheckCircle, HelpCircle, Check, X } from 'lucide-react';
 
@@ -179,38 +176,12 @@ function ByteViewContent() {
         {/* Text Content */}
         <div className="p-8 sm:p-10">
           <div className="prose max-w-none text-on-surface leading-relaxed prose-headings:text-on-surface prose-p:text-on-surface prose-strong:text-primary prose-code:text-secondary prose-pre:bg-surface-container prose-pre:border prose-pre:border-outline-variant prose-a:text-primary">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ src, alt, ...props }) => {
-                  const resolved =
-                    typeof src === 'string'
-                      ? resolveMarkdownImageUrl(src, byte.githubUrl)
-                      : null;
-                  if (!resolved) return null;
-                  return (
-                    <img
-                      {...props}
-                      src={resolved}
-                      alt={alt || 'Byte diagram'}
-                      className="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
-                    />
-                  );
-                },
-                a: ({ href, children, ...props }) => (
-                  <a
-                    {...props}
-                    href={toSafeHref(href)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {children}
-                  </a>
-                ),
-              }}
-            >
-              {byte.content}
-            </ReactMarkdown>
+            <SafeMarkdown
+              content={byte.content}
+              sourceGitHubUrl={byte.githubUrl}
+              imgClassName="rounded-xl border border-outline-variant max-h-96 object-contain shadow-sm my-4"
+              imgAltFallback="Byte diagram"
+            />
           </div>
 
           {/* Media */}
@@ -260,25 +231,10 @@ function ByteViewContent() {
                   return (
                     <div key={q.id} className="card p-5">
                       <div className="text-body-base text-on-surface font-medium mb-4 prose prose-sm max-w-none prose-p:text-on-surface">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          components={{
-                            img: ({ src, alt, ...props }) => {
-                              const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                              if (!safeSrc) return null;
-                              return (
-                                <img
-                                  {...props}
-                                  src={safeSrc}
-                                  alt={alt || 'Question diagram'}
-                                  className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
-                                />
-                              );
-                            },
-                          }}
-                        >
-                          {`${qIndex + 1}. ${q.question}`}
-                        </ReactMarkdown>
+                        <SafeMarkdown
+                          content={`${qIndex + 1}. ${q.question}`}
+                          imgAltFallback="Question diagram"
+                        />
                       </div>
                       <div className="space-y-3">
                         {q.options.map((option, oIndex) => {
@@ -334,25 +290,10 @@ function ByteViewContent() {
                             {isCorrect ? 'Correct!' : 'Incorrect.'}
                           </strong>
                           <div className="prose prose-sm max-w-none">
-                            <ReactMarkdown
-                              remarkPlugins={[remarkGfm]}
-                              components={{
-                                img: ({ src, alt, ...props }) => {
-                                  const safeSrc = toSafeImageUrl(typeof src === 'string' ? src : undefined);
-                                  if (!safeSrc) return null;
-                                  return (
-                                    <img
-                                      {...props}
-                                      src={safeSrc}
-                                      alt={alt || 'Explanation diagram'}
-                                      className="max-w-full sm:max-w-md h-auto rounded-xl mx-auto my-4 border border-outline-variant shadow-sm"
-                                    />
-                                  );
-                                },
-                              }}
-                            >
-                              {q.explanation}
-                            </ReactMarkdown>
+                            <SafeMarkdown
+                              content={q.explanation}
+                              imgAltFallback="Explanation diagram"
+                            />
                           </div>
                         </div>
                       )}
