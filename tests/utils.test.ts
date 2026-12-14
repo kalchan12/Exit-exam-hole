@@ -3,8 +3,10 @@ import {
   extractChapterNum,
   formatDate,
   formatFileSize,
+  getSafeImageExtension,
   normalizeVideoUrlOrThrow,
   shuffleArray,
+  validateAvatarFile,
 } from '../src/lib/utils';
 
 describe('shared formatting and collection utilities', () => {
@@ -38,5 +40,22 @@ describe('shared formatting and collection utilities', () => {
       'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
     );
     expect(() => normalizeVideoUrlOrThrow('https://evil.example/video')).toThrow();
+  });
+
+  test('validateAvatarFile and getSafeImageExtension enforce image type and size limits', () => {
+    const png = new File(['abc'], 'avatar.png', { type: 'image/png' });
+    expect(validateAvatarFile(png)).toBeNull();
+    expect(getSafeImageExtension(png)).toBe('png');
+
+    const webp = new File(['abc'], 'avatar.webp', { type: 'image/webp' });
+    expect(getSafeImageExtension(webp)).toBe('webp');
+
+    const svg = new File(['<svg/>'], 'evil.svg', { type: 'image/svg+xml' });
+    expect(validateAvatarFile(svg)).toContain('PNG, JPEG, or WebP');
+
+    const tooBig = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.jpg', {
+      type: 'image/jpeg',
+    });
+    expect(validateAvatarFile(tooBig)).toContain('2MB');
   });
 });

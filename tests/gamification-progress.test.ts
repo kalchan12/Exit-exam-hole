@@ -161,4 +161,70 @@ describe('progressManager and gamification', () => {
     expect(getWeakTopics(state.accuracyByTopic)).toEqual(['OS']);
     expect(getLevel(600)).toEqual({ level: 4, title: 'Practitioner', nextLevelXP: 1000, progress: 0 });
   });
+
+  test('recordExamSubmission deduplicates exam completion and perfect-score XP per examKey', () => {
+    const firstRun = recordExamSubmission(
+      [
+        { id: 'q1', isCorrect: true, topic: 'OS' },
+        { id: 'q2', isCorrect: false, topic: 'OS' },
+      ],
+      1,
+      2,
+      'Exit Exam 2017',
+    );
+    // q1 (+10) + exam completion (+50) = 60
+    expect(firstRun.xp).toBe(60);
+    expect(firstRun.completedExams?.['Exit Exam 2017']).toBe(true);
+
+    // Retake with 100% awards q2 (+10) and first-time perfect bonus (+100), NOT another +50 completion
+    const secondRun = recordExamSubmission(
+      [
+        { id: 'q1', isCorrect: true, topic: 'OS' },
+        { id: 'q2', isCorrect: true, topic: 'OS' },
+      ],
+      2,
+      2,
+      'Exit Exam 2017',
+    );
+    expect(secondRun.xp).toBe(170);
+
+    // Third run with 100% awards 0 additional XP
+    const thirdRun = recordExamSubmission(
+      [
+        { id: 'q1', isCorrect: true, topic: 'OS' },
+        { id: 'q2', isCorrect: true, topic: 'OS' },
+      ],
+      2,
+      2,
+      'Exit Exam 2017',
+    );
+    expect(thirdRun.xp).toBe(170);
+  });
+
+  test('mergeProgress weights topic accuracy by answered counts and unions completedExams', () => {
+    const remoteAnswered: Record<string, boolean> = {};
+    for (let i = 1; i <= 99; i++) remoteAnswered[`r${i}`] = true;
+
+    const local = {
+      ...getProgress(),
+      answeredQuestions: { l1: true },
+      correctAnswers: { l1: false },
+      accuracyByTopic: { OS: 0 },
+      completedExams: { 'Exit Exam 2015': true },
+    };
+    const remote = {
+      ...getProgress(),
+      answeredQuestions: remoteAnswered,
+      correctAnswers: {},
+      accuracyByTopic: { OS: 80 },
+      completedExams: { 'Exit Exam 2016': true },
+    };
+
+    const merged = mergeProgress(local, remote);
+    expect(merged.accuracyByTopic['OS']).toBe(79);
+    expect(merged.completedExams).toEqual({
+      'Exit Exam 2015': true,
+      'Exit Exam 2016': true,
+    });
+  });
 });
