@@ -111,42 +111,55 @@ export default function BulkImportPage() {
     );
 
     try {
-      const res = await fetch('/api/import-exams', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: filesToImport, commit: true }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Import failed');
+      const CHUNK_SIZE = 10;
+      for (let i = 0; i < filesToImport.length; i += CHUNK_SIZE) {
+        const chunk = filesToImport.slice(i, i + CHUNK_SIZE);
+        const res = await fetch('/api/import-exams', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: chunk, commit: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Import failed');
+        }
+
+        const resultFiles = (data.files || []) as Array<{
+          file: string;
+          department: string;
+          imported: number;
+          skipped: number;
+          failed: number;
+          total: number;
+          error?: string;
+        }>;
+
+        const resultMap = new Map(resultFiles.map(rf => [rf.file, rf]));
+        setProgress(prev =>
+          prev.map(entry => {
+            const updated = resultMap.get(entry.file);
+            if (!updated) return entry;
+            return {
+              ...updated,
+              status: updated.error ? ('error' as const) : ('done' as const),
+            };
+          }),
+        );
       }
-
-      const resultFiles = (data.files || []) as Array<{
-        file: string;
-        department: string;
-        imported: number;
-        skipped: number;
-        failed: number;
-        total: number;
-        error?: string;
-      }>;
-
-      setProgress(
-        resultFiles.map(f => ({
-          ...f,
-          status: f.error ? ('error' as const) : ('done' as const),
-        })),
-      );
 
       invalidateQuestionsCache();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
       setProgress(prev =>
-        prev.map(p => ({
-          ...p,
-          status: 'error' as const,
-          error: e instanceof Error ? e.message : 'Import failed',
-        })),
+        prev.map(p =>
+          p.status === 'done'
+            ? p
+            : {
+                ...p,
+                status: 'error' as const,
+                error: e instanceof Error ? e.message : 'Import failed',
+              },
+        ),
       );
     } finally {
       setIsImporting(false);

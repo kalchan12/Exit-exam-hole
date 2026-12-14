@@ -1,4 +1,5 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { redirect } from 'next/navigation';
 import { createSupabaseServerClient, getSupabaseAdmin } from './supabaseServer';
 import { canManageQuestions, getUserRole, isAdmin } from './rbac';
 import { withSupabaseTimeout } from './supabaseClient';
@@ -64,4 +65,15 @@ export async function getAuthenticatedAdmin(): Promise<VerifiedAdminContext | nu
   const staff = await getAuthenticatedStaff();
   if (!staff || staff.role !== 'admin') return null;
   return { user: staff.user, role: 'admin', supabase: staff.supabase };
+}
+
+/**
+ * Server Component guard that redirects non-admin callers to /dashboard.
+ */
+export async function requireAdminOrRedirect(): Promise<VerifiedAdminContext> {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) {
+    redirect('/dashboard');
+  }
+  return admin;
 }

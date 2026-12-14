@@ -339,10 +339,6 @@
     @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary-fixed-dim;
   }
 
-  .animate-in {
-    @apply animate-fade-in;
-  }
-
   /* Landing page grid background */
   .grid-bg {
     background-image: radial-gradient(circle at 1px 1px, var(--outline-variant) 1px, transparent 0);

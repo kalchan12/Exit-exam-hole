@@ -168,8 +168,8 @@ export default function ProgressPage() {
       </div>
 
       {resetError && (
-        <div className="card p-4 border-warning/40 bg-warning-container/20 text-on-surface text-label-sm flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
+        <div className="card p-4 border-tertiary/40 bg-tertiary-container/20 text-on-surface text-label-sm flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-tertiary shrink-0" />
           <span>{resetError}</span>
         </div>
       )}

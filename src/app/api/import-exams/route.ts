@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { loadExamQuestions, resolveConfinedPath, type ExamFileInfo } from '@/lib/examImporter';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { getAuthenticatedAdmin } from '@/lib/serverAuth';
+import { withSupabaseTimeout } from '@/lib/supabaseClient';
 
 const EXAMS_ROOT =
   process.env.EXAMS_PATH?.trim() || path.join(process.cwd(), 'Exit exam Questions');
@@ -151,10 +152,13 @@ export async function POST(request: NextRequest) {
     let offset = 0;
 
     while (true) {
-      const { data: existingRows, error: queryError } = await dbClient
-        .from('questions')
-        .select('id')
-        .range(offset, offset + PAGE_SIZE - 1);
+      const { data: existingRows, error: queryError } = await withSupabaseTimeout(
+        dbClient
+          .from('questions')
+          .select('id')
+          .range(offset, offset + PAGE_SIZE - 1),
+        6000,
+      );
 
       if (queryError) {
         return NextResponse.json(
@@ -213,9 +217,12 @@ export async function POST(request: NextRequest) {
               year: q.year !== undefined ? String(q.year) : null,
               image_url: q.imageUrl ?? null,
             }));
-            const { error: upsertErr } = await dbClient
-              .from('questions')
-              .upsert(chunk, { onConflict: 'id' });
+            const { error: upsertErr } = await withSupabaseTimeout(
+              dbClient
+                .from('questions')
+                .upsert(chunk, { onConflict: 'id' }),
+              8000,
+            );
             if (upsertErr) {
               failed += chunk.length;
             } else {
@@ -235,13 +242,14 @@ export async function POST(request: NextRequest) {
           total: questions.length,
         });
       } catch {
+        const count = Math.max(1, readExamQuestionCount(fileInfo.filePath));
         result.push({
           file: `${fileInfo.department}/${fileInfo.year}/${fileInfo.fileName}`,
           department: fileInfo.department,
           imported: 0,
           skipped: 0,
-          failed: 0,
-          total: 0,
+          failed: count,
+          total: count,
           error: 'Failed to parse exam file',
         });
       }
