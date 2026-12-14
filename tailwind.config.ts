@@ -1,5 +1,18 @@
 import type { Config } from 'tailwindcss';
 
+function withOpacity(variableName: string) {
+  return (({ opacityValue }: { opacityValue?: string }) => {
+    if (opacityValue !== undefined) {
+      const numeric = Number(opacityValue);
+      const pct = Number.isFinite(numeric)
+        ? `${+(numeric * 100).toFixed(2)}%`
+        : `calc(${opacityValue} * 100%)`;
+      return `color-mix(in srgb, var(${variableName}) ${pct}, transparent)`;
+    }
+    return `var(${variableName})`;
+  }) as unknown as string;
+}
+
 const config: Config = {
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
@@ -10,58 +23,58 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        surface: 'var(--surface)',
-        'surface-dim': 'var(--surface-dim)',
-        'surface-bright': 'var(--surface-bright)',
-        'surface-container-lowest': 'var(--surface-container-lowest)',
-        'surface-container-low': 'var(--surface-container-low)',
-        'surface-container': 'var(--surface-container)',
-        'surface-container-high': 'var(--surface-container-high)',
-        'surface-container-highest': 'var(--surface-container-highest)',
-        'on-surface': 'var(--on-surface)',
-        'on-surface-variant': 'var(--on-surface-variant)',
-        'inverse-surface': 'var(--inverse-surface)',
-        'inverse-on-surface': 'var(--inverse-on-surface)',
-        outline: 'var(--outline)',
-        'outline-variant': 'var(--outline-variant)',
-        'surface-tint': 'var(--surface-tint)',
+        surface: withOpacity('--surface'),
+        'surface-dim': withOpacity('--surface-dim'),
+        'surface-bright': withOpacity('--surface-bright'),
+        'surface-container-lowest': withOpacity('--surface-container-lowest'),
+        'surface-container-low': withOpacity('--surface-container-low'),
+        'surface-container': withOpacity('--surface-container'),
+        'surface-container-high': withOpacity('--surface-container-high'),
+        'surface-container-highest': withOpacity('--surface-container-highest'),
+        'on-surface': withOpacity('--on-surface'),
+        'on-surface-variant': withOpacity('--on-surface-variant'),
+        'inverse-surface': withOpacity('--inverse-surface'),
+        'inverse-on-surface': withOpacity('--inverse-on-surface'),
+        outline: withOpacity('--outline'),
+        'outline-variant': withOpacity('--outline-variant'),
+        'surface-tint': withOpacity('--surface-tint'),
 
-        primary: 'var(--primary)',
-        'on-primary': 'var(--on-primary)',
-        'primary-container': 'var(--primary-container)',
-        'on-primary-container': 'var(--on-primary-container)',
-        'inverse-primary': 'var(--inverse-primary)',
-        'primary-fixed': 'var(--primary-fixed)',
-        'primary-fixed-dim': 'var(--primary-fixed-dim)',
-        'on-primary-fixed': 'var(--on-primary-fixed)',
-        'on-primary-fixed-variant': 'var(--on-primary-fixed-variant)',
+        primary: withOpacity('--primary'),
+        'on-primary': withOpacity('--on-primary'),
+        'primary-container': withOpacity('--primary-container'),
+        'on-primary-container': withOpacity('--on-primary-container'),
+        'inverse-primary': withOpacity('--inverse-primary'),
+        'primary-fixed': withOpacity('--primary-fixed'),
+        'primary-fixed-dim': withOpacity('--primary-fixed-dim'),
+        'on-primary-fixed': withOpacity('--on-primary-fixed'),
+        'on-primary-fixed-variant': withOpacity('--on-primary-fixed-variant'),
 
-        secondary: 'var(--secondary)',
-        'on-secondary': 'var(--on-secondary)',
-        'secondary-container': 'var(--secondary-container)',
-        'on-secondary-container': 'var(--on-secondary-container)',
-        'secondary-fixed': 'var(--secondary-fixed)',
-        'secondary-fixed-dim': 'var(--secondary-fixed-dim)',
-        'on-secondary-fixed': 'var(--on-secondary-fixed)',
-        'on-secondary-fixed-variant': 'var(--on-secondary-fixed-variant)',
+        secondary: withOpacity('--secondary'),
+        'on-secondary': withOpacity('--on-secondary'),
+        'secondary-container': withOpacity('--secondary-container'),
+        'on-secondary-container': withOpacity('--on-secondary-container'),
+        'secondary-fixed': withOpacity('--secondary-fixed'),
+        'secondary-fixed-dim': withOpacity('--secondary-fixed-dim'),
+        'on-secondary-fixed': withOpacity('--on-secondary-fixed'),
+        'on-secondary-fixed-variant': withOpacity('--on-secondary-fixed-variant'),
 
-        tertiary: 'var(--tertiary)',
-        'on-tertiary': 'var(--on-tertiary)',
-        'tertiary-container': 'var(--tertiary-container)',
-        'on-tertiary-container': 'var(--on-tertiary-container)',
-        'tertiary-fixed': 'var(--tertiary-fixed)',
-        'tertiary-fixed-dim': 'var(--tertiary-fixed-dim)',
-        'on-tertiary-fixed': 'var(--on-tertiary-fixed)',
-        'on-tertiary-fixed-variant': 'var(--on-tertiary-fixed-variant)',
+        tertiary: withOpacity('--tertiary'),
+        'on-tertiary': withOpacity('--on-tertiary'),
+        'tertiary-container': withOpacity('--tertiary-container'),
+        'on-tertiary-container': withOpacity('--on-tertiary-container'),
+        'tertiary-fixed': withOpacity('--tertiary-fixed'),
+        'tertiary-fixed-dim': withOpacity('--tertiary-fixed-dim'),
+        'on-tertiary-fixed': withOpacity('--on-tertiary-fixed'),
+        'on-tertiary-fixed-variant': withOpacity('--on-tertiary-fixed-variant'),
 
-        error: 'var(--error)',
-        'on-error': 'var(--on-error)',
-        'error-container': 'var(--error-container)',
-        'on-error-container': 'var(--on-error-container)',
+        error: withOpacity('--error'),
+        'on-error': withOpacity('--on-error'),
+        'error-container': withOpacity('--error-container'),
+        'on-error-container': withOpacity('--on-error-container'),
 
-        background: 'var(--background)',
-        'on-background': 'var(--on-background)',
-        'surface-variant': 'var(--surface-variant)',
+        background: withOpacity('--background'),
+        'on-background': withOpacity('--on-background'),
+        'surface-variant': withOpacity('--surface-variant'),
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

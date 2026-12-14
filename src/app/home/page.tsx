@@ -186,7 +186,7 @@ export default function HomePage() {
         aria-label="Primary navigation"
         className="fixed top-0 left-0 right-0 z-50 flex flex-col items-center px-4 pt-4 pointer-events-none"
       >
-        <div className="pointer-events-auto w-full max-w-6xl glass rounded-2xl border border-outline-variant/60 shadow-ambient-md px-4 sm:px-5 py-2.5 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-3">
+        <div className="pointer-events-auto w-full max-w-6xl glass rounded-2xl border border-outline/25 dark:border-primary/20 shadow-ambient-md px-4 sm:px-5 py-2.5 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-3">
           {/* logo */}
           <Link href="/home" className="flex items-center gap-2.5 shrink-0 justify-self-start">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary-fixed-dim flex items-center justify-center text-on-primary font-black text-sm shadow-md">
@@ -231,7 +231,7 @@ export default function HomePage() {
                     : 'Switch to dark mode'
                   : 'Toggle theme'
               }
-              className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg bg-surface-container border border-outline/25 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
             >
               {!mounted ? (
                 <span className="w-4 h-4 rounded-full bg-outline-variant/40" aria-hidden="true" />
@@ -272,7 +272,7 @@ export default function HomePage() {
               aria-expanded={mobileMenuOpen}
               aria-controls="home-mobile-menu"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+              className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-surface-container border border-outline/25 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
             >
               {mobileMenuOpen ? (
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -290,7 +290,7 @@ export default function HomePage() {
         {mobileMenuOpen && (
           <div
             id="home-mobile-menu"
-            className="pointer-events-auto md:hidden w-full max-w-6xl mt-2 glass rounded-2xl border border-outline-variant/60 shadow-ambient-md p-3 flex flex-col gap-1"
+            className="pointer-events-auto md:hidden w-full max-w-6xl mt-2 glass rounded-2xl border border-outline/25 dark:border-primary/20 shadow-ambient-md p-3 flex flex-col gap-1"
           >
             <a
               href="#features"

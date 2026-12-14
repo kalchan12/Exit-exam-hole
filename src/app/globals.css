@@ -326,13 +326,13 @@
   }
 
   .glass {
-    background-color: color-mix(in srgb, var(--surface) 70%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background-color: color-mix(in srgb, var(--surface-container-lowest) 82%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
   }
 
   .dark .glass {
-    background-color: color-mix(in srgb, var(--surface-container) 60%, transparent);
+    background-color: color-mix(in srgb, var(--surface-container-high) 78%, transparent);
   }
 
   .text-gradient {
