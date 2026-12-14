@@ -76,6 +76,7 @@ export default function HomePage() {
   const router = useRouter();
   const mounted = useMounted();
   const [statsVisible, setStatsVisible] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const statsRef = useRef<HTMLDivElement>(null);
 
   const c1 = useCounter(500, 1800, statsVisible);
@@ -140,6 +141,16 @@ export default function HomePage() {
     };
   }, []); // runs once on mount
 
+  /* Close mobile menu on Escape */
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   /* Auth redirect */
   useEffect(() => {
     if (!loading && mounted && (user || isGuest)) {
@@ -171,47 +182,61 @@ export default function HomePage() {
       {/* ====================================
           NAVBAR
       ==================================== */}
-      <nav className="fixed top-0 left-0 right-0 z-50 flex justify-center px-4 pt-4">
-        <div className="w-full max-w-6xl glass rounded-2xl border border-outline-variant/60 shadow-ambient-md px-5 py-3 flex items-center justify-between">
-
+      <nav
+        aria-label="Primary navigation"
+        className="fixed top-0 left-0 right-0 z-50 flex flex-col items-center px-4 pt-4 pointer-events-none"
+      >
+        <div className="pointer-events-auto w-full max-w-6xl glass rounded-2xl border border-outline-variant/60 shadow-ambient-md px-4 sm:px-5 py-2.5 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-3">
           {/* logo */}
-          <Link href="/home" className="flex items-center gap-2.5 shrink-0">
+          <Link href="/home" className="flex items-center gap-2.5 shrink-0 justify-self-start">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary-fixed-dim flex items-center justify-center text-on-primary font-black text-sm shadow-md">
               E
             </div>
-            <span className="font-extrabold text-lg tracking-tight text-on-surface hidden sm:block">
+            <span className="font-extrabold text-base sm:text-lg tracking-tight text-on-surface">
               Exit<span className="text-primary">Prep</span>
             </span>
           </Link>
 
-          {/* nav links — scroll to sections */}
-          <div className="hidden md:flex items-center gap-1 bg-surface-container rounded-xl p-1">
-            <a href="#features"
-               className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all">
+          {/* nav links — centered on desktop */}
+          <div className="hidden md:flex items-center gap-1 bg-surface-container rounded-xl p-1 justify-self-center">
+            <a
+              href="#features"
+              className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all"
+            >
               Features
             </a>
-            <a href="#stats"
-               className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all">
+            <a
+              href="#stats"
+              className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all"
+            >
               Stats
             </a>
-            <a href="#cta"
-               className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all">
+            <a
+              href="#cta"
+              className="px-4 py-1.5 rounded-lg text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all"
+            >
               Join Free
             </a>
           </div>
 
           {/* actions */}
-          <div className="flex items-center gap-2 shrink-0">
-
-            {/* theme toggle — pill button with icon + label */}
+          <div className="flex items-center gap-2 shrink-0 justify-self-end">
             <button
+              type="button"
               onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
+              aria-label={
+                mounted
+                  ? theme === 'dark'
+                    ? 'Switch to light mode'
+                    : 'Switch to dark mode'
+                  : 'Toggle theme'
+              }
+              className="h-9 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all duration-200 text-sm font-medium"
             >
-              {theme === 'dark' ? (
+              {!mounted ? (
+                <span className="w-4 h-4 rounded-full bg-outline-variant/40" aria-hidden="true" />
+              ) : theme === 'dark' ? (
                 <>
-                  {/* sun icon */}
                   <svg className="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <circle cx="12" cy="12" r="4" />
                     <path strokeLinecap="round" d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
@@ -220,7 +245,6 @@ export default function HomePage() {
                 </>
               ) : (
                 <>
-                  {/* moon icon */}
                   <svg className="w-4 h-4 text-primary" fill="currentColor" viewBox="0 0 24 24">
                     <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
                   </svg>
@@ -229,16 +253,75 @@ export default function HomePage() {
               )}
             </button>
 
-            <Link href="/auth/login"
-              className="hidden sm:inline-flex px-4 py-2 rounded-lg text-sm font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all">
+            <Link
+              href="/auth/login"
+              className="hidden sm:inline-flex h-9 items-center px-3.5 rounded-lg text-sm font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all whitespace-nowrap"
+            >
               Sign In
             </Link>
-            <Link href="/auth/register"
-              className="px-4 py-2 rounded-lg text-sm font-bold bg-primary text-on-primary shadow-sm hover:brightness-110 hover:shadow-md transition-all">
+            <Link
+              href="/auth/register"
+              className="inline-flex h-9 items-center px-3.5 sm:px-4 rounded-lg text-xs sm:text-sm font-bold bg-primary text-on-primary shadow-sm hover:brightness-110 hover:shadow-md transition-all whitespace-nowrap"
+            >
               Get Started
             </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(prev => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="home-mobile-menu"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-surface-container border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            >
+              {mobileMenuOpen ? (
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              )}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <div
+            id="home-mobile-menu"
+            className="pointer-events-auto md:hidden w-full max-w-6xl mt-2 glass rounded-2xl border border-outline-variant/60 shadow-ambient-md p-3 flex flex-col gap-1"
+          >
+            <a
+              href="#features"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-xl text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            >
+              Features
+            </a>
+            <a
+              href="#stats"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-xl text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            >
+              Stats
+            </a>
+            <a
+              href="#cta"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-4 py-2.5 rounded-xl text-sm font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors"
+            >
+              Join Free
+            </a>
+            <Link
+              href="/auth/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="sm:hidden px-4 py-2.5 rounded-xl text-sm font-semibold text-primary hover:bg-surface-container-high transition-colors"
+            >
+              Sign In
+            </Link>
+          </div>
+        )}
       </nav>
 
       {/* ====================================
@@ -358,7 +441,7 @@ export default function HomePage() {
       {/* ====================================
           STATS  (id="stats" for nav anchor)
       ==================================== */}
-      <section id="stats" className="relative z-10 py-10" ref={statsRef}>
+      <section id="stats" className="relative z-10 py-10 scroll-mt-24" ref={statsRef}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
@@ -382,7 +465,7 @@ export default function HomePage() {
       {/* ====================================
           FEATURES  (id="features" for nav anchor)
       ==================================== */}
-      <section id="features" className="relative z-10 py-24 md:py-32 px-4 sm:px-6">
+      <section id="features" className="relative z-10 py-24 md:py-32 px-4 sm:px-6 scroll-mt-24">
         <div className="max-w-6xl mx-auto">
 
           <div className="text-center mb-16" data-reveal>
@@ -467,7 +550,7 @@ export default function HomePage() {
       {/* ====================================
           CTA  (id="cta" for nav anchor)
       ==================================== */}
-      <section id="cta" className="relative z-10 py-20 px-4 sm:px-6">
+      <section id="cta" className="relative z-10 py-20 px-4 sm:px-6 scroll-mt-24">
         <div className="max-w-4xl mx-auto" data-reveal>
           <div className="relative overflow-hidden rounded-3xl">
             <div className="absolute inset-0 bg-gradient-to-br from-[#1a0e3a] via-[#2d1b69] to-[#0d0730]" />
