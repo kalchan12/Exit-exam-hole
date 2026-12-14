@@ -26,9 +26,11 @@ export interface ProgressState {
   lastTopic: string;
   completedNotes: Record<string, boolean>;
   completedBytes: Record<string, boolean>;
+  completedExams?: Record<string, boolean>;
 }
 
 const STORAGE_KEY = 'cs_exam_prep_progress';
+const OWNER_KEY = 'cs_exam_prep_progress_owner';
 export const PROGRESS_UPDATED_EVENT = 'cs-prep-progress-updated';
 
 function createDefaultState(): ProgressState {
@@ -42,6 +44,7 @@ function createDefaultState(): ProgressState {
     lastTopic: '',
     completedNotes: {},
     completedBytes: {},
+    completedExams: {},
   };
 }
 
@@ -60,7 +63,8 @@ function isValidProgress(data: unknown): data is ProgressState {
     Number.isFinite(data.streak) &&
     isPlainObject(data.accuracyByTopic) &&
     isPlainObject(data.completedNotes) &&
-    (data.completedBytes === undefined || isPlainObject(data.completedBytes))
+    (data.completedBytes === undefined || isPlainObject(data.completedBytes)) &&
+    (data.completedExams === undefined || isPlainObject(data.completedExams))
   );
 }
 
@@ -102,6 +106,7 @@ export function getProgress(): ProgressState {
       lastTopic: typeof parsed.lastTopic === 'string' ? parsed.lastTopic : '',
       completedNotes: { ...parsed.completedNotes },
       completedBytes: parsed.completedBytes ? { ...parsed.completedBytes } : {},
+      completedExams: parsed.completedExams ? { ...parsed.completedExams } : {},
     };
   } catch {
     console.warn('Failed to read progress, resetting...');
@@ -210,6 +215,7 @@ export function recordExamSubmission(
   entries: Array<{ id: string; isCorrect: boolean; topic: string }>,
   correctCount: number,
   totalQuestions: number,
+  examKey?: string,
 ): ProgressState {
   const state = getProgress();
   for (const entry of entries) {
@@ -217,10 +223,20 @@ export function recordExamSubmission(
     applyTopicAccuracy(state, entry.topic, entry.isCorrect);
   }
   if (totalQuestions > 0 && entries.length > 0) {
-    state.xp += XP_EXAM_COMPLETED;
-    if (correctCount === totalQuestions) {
-      state.xp += XP_PERFECT_SCORE_BONUS;
+    const completedExams = state.completedExams || {};
+    const completionAwarded = examKey ? Boolean(completedExams[examKey]) : false;
+    const perfectKey = examKey ? `perfect:${examKey}` : undefined;
+    const perfectAwarded = perfectKey ? Boolean(completedExams[perfectKey]) : false;
+
+    if (!completionAwarded) {
+      state.xp += XP_EXAM_COMPLETED;
+      if (examKey) completedExams[examKey] = true;
     }
+    if (correctCount === totalQuestions && !perfectAwarded) {
+      state.xp += XP_PERFECT_SCORE_BONUS;
+      if (perfectKey) completedExams[perfectKey] = true;
+    }
+    state.completedExams = completedExams;
     updateStreak(state, state.lastTopic || 'Exit Exam');
   }
   saveProgress(state);
@@ -272,6 +288,7 @@ export function resetProgress(): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(OWNER_KEY);
     notifyProgressUpdated();
   } catch {
     /* ignore */
@@ -373,6 +390,19 @@ export async function syncOnLogin(userId: string): Promise<ProgressState> {
   syncStatusCallback?.('syncing');
 
   try {
+    // Isolate local progress per authenticated user so switching accounts never merges another user's data
+    if (typeof window !== 'undefined') {
+      try {
+        const owner = localStorage.getItem(OWNER_KEY);
+        if (owner && owner !== 'guest' && owner !== userId) {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+        localStorage.setItem(OWNER_KEY, userId);
+      } catch {
+        /* ignore storage errors */
+      }
+    }
+
     const local = getProgress();
     const remoteResult = await getRemoteProgress(userId);
 

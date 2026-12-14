@@ -7,7 +7,7 @@ import { useTheme } from './ThemeProvider';
 import { useAuth } from './AuthProvider';
 import { canManageQuestions, isAdmin } from '@/lib/rbac';
 import { getNotes, getBytes, isBackendOffline } from '@/lib/dataLoader';
-import { getUnreadCount } from '@/lib/notifications';
+import { getUnreadCount, NOTIFICATIONS_UPDATED_EVENT } from '@/lib/notifications';
 import { getProgress, PROGRESS_UPDATED_EVENT } from '@/lib/progressManager';
 import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supabaseClient';
 import { X } from 'lucide-react';
@@ -223,17 +223,34 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
   }, [isMobileOpen]);
 
   useEffect(() => {
-    const syncLocalStats = () => {
+    const syncStatsOnly = () => {
       const p = getProgress();
       setXp(p.xp);
       setStreak(p.streak);
-      getNotes().then(notes => setUnreadNotes(getUnreadCount('notes', notes)));
-      getBytes().then(bytes => setUnreadBytes(getUnreadCount('bytes', bytes)));
     };
 
-    syncLocalStats();
-    window.addEventListener(PROGRESS_UPDATED_EVENT, syncLocalStats);
-    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, syncLocalStats);
+    syncStatsOnly();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncStatsOnly);
+    return () => window.removeEventListener(PROGRESS_UPDATED_EVENT, syncStatsOnly);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const syncUnread = () => {
+      getNotes().then(notes => {
+        if (!cancelled) setUnreadNotes(getUnreadCount('notes', notes));
+      });
+      getBytes().then(bytes => {
+        if (!cancelled) setUnreadBytes(getUnreadCount('bytes', bytes));
+      });
+    };
+
+    syncUnread();
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, syncUnread);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, syncUnread);
+    };
   }, [pathname]);
 
   useEffect(() => {

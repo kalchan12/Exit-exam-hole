@@ -67,7 +67,9 @@ function NotesContent() {
   }, [courseFromUrl]);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([getNotes(), getCourses()]).then(([fetchedNotes, fetchedCourses]) => {
+      if (cancelled) return;
       setNotes(fetchedNotes);
       setCourses(fetchedCourses);
       setCompletedNotes(getProgress().completedNotes || {});
@@ -89,6 +91,9 @@ function NotesContent() {
       markSectionChecked('notes');
       setLoaded(true);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const selectCourse = (course: string | null) => {
@@ -156,7 +161,7 @@ function NotesContent() {
     const courseNotes = sortedCourseNotes[selectedCourse] || [];
     const colors = TOPIC_COLORS[selectedCourse] || 'from-gray-500/20 to-gray-600/20 border-gray-500/30';
     const icon = TOPIC_ICONS[selectedCourse] || '📖';
-    const hasActiveFilters = Boolean(searchQuery || labelFilter !== 'all');
+    const hasCourseFilters = Boolean(searchQuery || labelFilter !== 'all');
 
     return (
       <div className="space-y-6 py-4">
@@ -180,7 +185,7 @@ function NotesContent() {
             </div>
           </div>
 
-          {hasActiveFilters && (
+          {hasCourseFilters && (
             <button
               type="button"
               onClick={() => {

@@ -1,4 +1,5 @@
 const NOTIFICATION_KEY = 'cs_exam_prep_notifications';
+export const NOTIFICATIONS_UPDATED_EVENT = 'cs-prep-notifications-updated';
 
 interface NotificationState {
   lastCheckedNotes: string;
@@ -23,8 +24,10 @@ function getState(): NotificationState {
 }
 
 function saveState(state: NotificationState): void {
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent(NOTIFICATIONS_UPDATED_EVENT));
   } catch { /* ignore */ }
 }
 

@@ -11,6 +11,7 @@ interface RemoteProgressRow {
   accuracy: Record<string, number>;
   completed_notes?: Record<string, boolean>;
   completed_bytes?: Record<string, boolean>;
+  completed_exams?: Record<string, boolean>;
   last_active_date: string;
   last_topic: string;
   updated_at: string;
@@ -56,6 +57,7 @@ export async function getRemoteProgress(userId: string): Promise<RemoteProgressR
         lastTopic: row.last_topic || '',
         completedNotes: row.completed_notes || {},
         completedBytes: row.completed_bytes || {},
+        completedExams: row.completed_exams || {},
       },
     };
   } catch (err) {
@@ -91,6 +93,7 @@ export async function saveRemoteProgress(
           ...basePayload,
           completed_notes: progress.completedNotes || {},
           completed_bytes: progress.completedBytes || {},
+          completed_exams: progress.completedExams || {},
         },
         { onConflict: 'user_id' },
       ),
@@ -154,12 +157,16 @@ export function mergeProgress(local: ProgressState, remote: ProgressState): Prog
     ...Object.keys(local.accuracyByTopic),
     ...Object.keys(remote.accuracyByTopic),
   ]);
+  const localWeight = Math.max(1, Object.keys(local.answeredQuestions).length);
+  const remoteWeight = Math.max(1, Object.keys(remote.answeredQuestions).length);
   const accuracyByTopic: Record<string, number> = {};
   for (const topic of allTopics) {
     const localAcc = local.accuracyByTopic[topic];
     const remoteAcc = remote.accuracyByTopic[topic];
     if (localAcc !== undefined && remoteAcc !== undefined) {
-      accuracyByTopic[topic] = Math.round((localAcc + remoteAcc) / 2);
+      accuracyByTopic[topic] = Math.round(
+        (localAcc * localWeight + remoteAcc * remoteWeight) / (localWeight + remoteWeight),
+      );
     } else {
       accuracyByTopic[topic] = localAcc ?? remoteAcc;
     }
@@ -183,6 +190,10 @@ export function mergeProgress(local: ProgressState, remote: ProgressState): Prog
     completedBytes: {
       ...(remote.completedBytes || {}),
       ...(local.completedBytes || {}),
+    },
+    completedExams: {
+      ...(remote.completedExams || {}),
+      ...(local.completedExams || {}),
     },
   };
 }

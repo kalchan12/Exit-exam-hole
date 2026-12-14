@@ -207,6 +207,7 @@ create table if not exists public.user_progress (
   accuracy jsonb not null default '{}'::jsonb,
   completed_notes jsonb not null default '{}'::jsonb,
   completed_bytes jsonb not null default '{}'::jsonb,
+  completed_exams jsonb not null default '{}'::jsonb,
   last_active_date text not null default '',
   last_topic text not null default '',
   updated_at timestamptz not null default now()

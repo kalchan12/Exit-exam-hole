@@ -13,6 +13,7 @@ import {
   isBackendOffline,
 } from '@/lib/dataLoader';
 import {
+  getLocalDateKey,
   getProgress,
   recordExamSubmission,
   syncProgressToRemote,
@@ -58,6 +59,7 @@ interface StoredExamSession {
   flaggedIds?: string[];
   currentIndex: number;
   timeLeft: number | null;
+  endsAt?: number | null;
   isDisclaimerAccepted: boolean;
   isFinished: boolean;
   isReviewMode: boolean;
@@ -65,8 +67,12 @@ interface StoredExamSession {
   lastEarnedXp?: number | null;
 }
 
+function getExamIdentifier(examKey: string): string {
+  return examKey === 'Daily Challenge' ? `Daily Challenge:${getLocalDateKey()}` : examKey;
+}
+
 function getSessionKey(examKey: string): string {
-  return `cs_exam_session_${examKey}`;
+  return `cs_exam_session_${getExamIdentifier(examKey)}`;
 }
 
 function ExamContent() {
@@ -102,6 +108,7 @@ function ExamContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showComingSoonDepts, setShowComingSoonDepts] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const endsAtRef = useRef<number | null>(null);
   const restoredKeyRef = useRef<string | null>(null);
 
   // Sync URL -> state on Back/Forward navigation
@@ -112,6 +119,7 @@ function ExamContent() {
       setIsReviewMode(false);
       setIsDisclaimerAccepted(false);
       setTimeLeft(null);
+      endsAtRef.current = null;
       restoredKeyRef.current = null;
     }
   }, [examFromUrl]);
@@ -216,7 +224,12 @@ function ExamContent() {
         setCurrentIndex(
           Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
         );
-        setTimeLeft(parsed.timeLeft ?? null);
+        const restoredTimeLeft =
+          parsed.endsAt && !parsed.isFinished && !parsed.isReviewMode
+            ? Math.max(0, Math.ceil((parsed.endsAt - Date.now()) / 1000))
+            : (parsed.timeLeft ?? null);
+        endsAtRef.current = parsed.endsAt ?? null;
+        setTimeLeft(restoredTimeLeft);
         setIsDisclaimerAccepted(Boolean(parsed.isDisclaimerAccepted));
         setIsFinished(Boolean(parsed.isFinished));
         setIsReviewMode(Boolean(parsed.isReviewMode));
@@ -234,6 +247,7 @@ function ExamContent() {
     setLastEarnedXp(null);
     setCurrentIndex(0);
     setTimeLeft(null);
+    endsAtRef.current = null;
     setIsFinished(false);
     setIsReviewMode(false);
     setQuizScore({ correct: 0, total: 0 });
@@ -250,6 +264,7 @@ function ExamContent() {
         flaggedIds: Array.from(flaggedIds),
         currentIndex,
         timeLeft,
+        endsAt: endsAtRef.current,
         isDisclaimerAccepted,
         isFinished,
         isReviewMode,
@@ -311,7 +326,8 @@ function ExamContent() {
 
     if (entries.length > 0) {
       const beforeXp = getProgress().xp;
-      const updated = recordExamSubmission(entries, correct, filteredQuestions.length);
+      const examId = selectedCategory ? getExamIdentifier(selectedCategory) : undefined;
+      const updated = recordExamSubmission(entries, correct, filteredQuestions.length, examId);
       setProgressState(updated);
       setLastEarnedXp(Math.max(0, updated.xp - beforeXp));
       if (user) syncProgressToRemote(user.id);
@@ -319,13 +335,14 @@ function ExamContent() {
       setLastEarnedXp(0);
     }
 
+    endsAtRef.current = null;
     setQuizScore({ correct, total: filteredQuestions.length });
     setIsFinished(true);
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  }, [isFinished, isReviewMode, filteredQuestions, userAnswers, user]);
+  }, [isFinished, isReviewMode, filteredQuestions, userAnswers, user, selectedCategory]);
 
   const formatTime = (seconds: number): string => {
     const hrs = Math.floor(seconds / 3600);
@@ -337,19 +354,23 @@ function ExamContent() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Start / resume countdown only during active live exam (never in finished or review mode)
+  // Start / resume wall-clock countdown only during active live exam
   useEffect(() => {
     if (!isDisclaimerAccepted || isFinished || isReviewMode || filteredQuestions.length === 0) {
       return;
     }
 
-    setTimeLeft(prev => (prev === null ? filteredQuestions.length * SECONDS_PER_QUESTION : prev));
+    if (endsAtRef.current === null) {
+      const initialSeconds =
+        timeLeft !== null ? timeLeft : filteredQuestions.length * SECONDS_PER_QUESTION;
+      endsAtRef.current = Date.now() + initialSeconds * 1000;
+      setTimeLeft(initialSeconds);
+    }
 
     timerRef.current = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev === null || prev <= 1) return 0;
-        return prev - 1;
-      });
+      if (endsAtRef.current === null) return;
+      const remaining = Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000));
+      setTimeLeft(remaining);
     }, 1000);
 
     return () => {
@@ -358,6 +379,7 @@ function ExamContent() {
         timerRef.current = null;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDisclaimerAccepted, isFinished, isReviewMode, filteredQuestions.length]);
 
   useEffect(() => {
@@ -469,6 +491,7 @@ function ExamContent() {
     setIsReviewMode(false);
     setQuizScore({ correct: 0, total: 0 });
     setTimeLeft(null);
+    endsAtRef.current = null;
     setIsDisclaimerAccepted(false);
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -850,6 +873,7 @@ function ExamContent() {
                 timerRef.current = null;
               }
               clearCurrentSession();
+              endsAtRef.current = null;
               setTimeLeft(null);
               setSelectedCategory(null);
               if (department) {
