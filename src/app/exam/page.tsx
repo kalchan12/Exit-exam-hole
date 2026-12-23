@@ -46,7 +46,7 @@ import {
 import {
   topicMeta,
   defaultMeta,
-  SECONDS_PER_QUESTION,
+  getExamDurationSeconds,
   TIMER_WARNING_SECONDS,
   TIMER_URGENT_SECONDS,
   BACK_LINK_CLASSES,
@@ -362,7 +362,9 @@ function ExamContent() {
 
     if (endsAtRef.current === null) {
       const initialSeconds =
-        timeLeft !== null ? timeLeft : filteredQuestions.length * SECONDS_PER_QUESTION;
+        timeLeft !== null
+          ? timeLeft
+          : getExamDurationSeconds(filteredQuestions.length, selectedCategory);
       endsAtRef.current = Date.now() + initialSeconds * 1000;
       setTimeLeft(initialSeconds);
     }

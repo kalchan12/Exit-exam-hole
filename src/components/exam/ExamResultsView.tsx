@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { BarChart3 } from 'lucide-react';
 import type { Question } from '@/lib/dataLoader';
-import { SECONDS_PER_QUESTION } from '@/lib/constants/exam';
+import { getExamDurationSeconds } from '@/lib/constants/exam';
 import { XP_CORRECT_ANSWER, XP_EXAM_COMPLETED, XP_PERFECT_SCORE_BONUS } from '@/lib/constants/game';
 
 interface ExamResultsViewProps {
@@ -117,7 +117,11 @@ export default function ExamResultsView({
             {timeLeft === 0
               ? "Time's up!"
               : formatTime(
-                  Math.max(0, filteredQuestions.length * SECONDS_PER_QUESTION - (timeLeft || 0)),
+                  Math.max(
+                    0,
+                    getExamDurationSeconds(filteredQuestions.length, selectedCategory) -
+                      (timeLeft || 0),
+                  ),
                 )}
           </div>
           <div className="text-label-xs text-on-surface-variant font-medium mt-1">Time</div>

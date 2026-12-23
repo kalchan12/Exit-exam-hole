@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { loadExamQuestions, resolveConfinedPath } from '../src/lib/examImporter';
 import { DEPARTMENT_SOURCES, filterExamQuestions, type Question } from '../src/lib/dataLoader';
+import { EXAM_DURATION_SECONDS, getExamDurationSeconds } from '../src/lib/constants/exam';
 
 describe('static exam dataset and archive confinement', () => {
   test('public/data/questions.json has unique IDs and exact answer matches', () => {
@@ -43,6 +44,13 @@ describe('static exam dataset and archive confinement', () => {
     expect(cs).toContain('Computer Science 2015');
     expect(cse).toContain('Exit Exam 2015');
     expect(cs.some(src => cse.includes(src))).toBe(false);
+  });
+
+  test('getExamDurationSeconds uses 1 hour for exams and 60s/question for Daily Challenge', () => {
+    expect(EXAM_DURATION_SECONDS).toBe(3600);
+    expect(getExamDurationSeconds(100, 'Exit Exam 2017')).toBe(3600);
+    expect(getExamDurationSeconds(50, 'all')).toBe(3600);
+    expect(getExamDurationSeconds(5, 'Daily Challenge')).toBe(300);
   });
 
   test('resolveConfinedPath rejects directory traversal', () => {

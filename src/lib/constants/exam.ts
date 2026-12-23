@@ -1,7 +1,15 @@
 export const SECONDS_PER_QUESTION = 60;
+export const EXAM_DURATION_SECONDS = 60 * 60; // 1 hour
 export const TIMER_WARNING_SECONDS = 60;
 export const TIMER_URGENT_SECONDS = 300;
 export const POINTS_PER_QUESTION = 2;
+
+export function getExamDurationSeconds(questionCount: number, category: string | null): number {
+  if (category === 'Daily Challenge') {
+    return questionCount * SECONDS_PER_QUESTION;
+  }
+  return EXAM_DURATION_SECONDS;
+}
 
 export const topicMeta: Record<string, { icon: string; gradient: string; border: string }> = {
   'Algorithms': { icon: '\u26a1', gradient: 'from-purple-500/20 to-indigo-500/20', border: 'border-purple-500/30' },
