@@ -183,7 +183,9 @@ export default function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, profile, signOut, isGuest } = useAuth();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set(['Main']));
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
+    () => new Set(navGroups.map(g => g.group)),
+  );
 
   const userEmail = user?.email || '';
 
