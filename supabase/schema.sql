@@ -112,6 +112,8 @@ as $$
   select email from public.profiles where lower(username) = lower(trim(p_username)) limit 1;
 $$;
 
+grant execute on function public.get_email_by_username(text) to anon, authenticated;
+
 -- 3. Questions
 create table if not exists public.questions (
   id text primary key,

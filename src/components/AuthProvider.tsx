@@ -298,9 +298,39 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         );
 
         if (rpcError) {
+          console.warn('Username lookup RPC failed:', {
+            code: rpcError.code,
+            message: rpcError.message,
+          });
+          const code = rpcError.code ?? '';
+          const msg = (rpcError.message || '').toLowerCase();
+          if (code === 'PGRST202' || code === '42883') {
+            return {
+              error:
+                'Username sign-in is not set up on the database yet. Please sign in with your email address.',
+            };
+          }
+          if (code === '42501' || msg.includes('permission denied')) {
+            return {
+              error:
+                'Username sign-in does not have database permission. Please sign in with your email address.',
+            };
+          }
+          if (
+            code === 'PGRST002' ||
+            code === 'PGRST003' ||
+            msg.includes('fetch') ||
+            msg.includes('network') ||
+            msg.includes('timed out') ||
+            msg.includes('load failed')
+          ) {
+            return {
+              error:
+                'Unable to resolve username while backend is unreachable. Try signing in with email or Guest Mode.',
+            };
+          }
           return {
-            error:
-              'Unable to resolve username while backend is unreachable. Try signing in with email or Guest Mode.',
+            error: 'Unable to look up username right now. Please sign in with your email address.',
           };
         }
         if (!resolvedEmail || typeof resolvedEmail !== 'string') {
