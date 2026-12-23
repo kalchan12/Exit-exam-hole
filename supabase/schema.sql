@@ -135,6 +135,23 @@ $$;
 
 grant execute on function public.get_email_by_username(text) to anon, authenticated;
 
+-- Safe RPC to check username availability without exposing profiles.email
+create or replace function public.is_username_taken(p_username text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where lower(username) = lower(trim(p_username))
+  );
+$$;
+
+grant execute on function public.is_username_taken(text) to anon, authenticated;
+
 -- 3. Questions
 create table if not exists public.questions (
   id text primary key,

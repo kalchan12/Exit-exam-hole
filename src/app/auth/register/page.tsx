@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -9,6 +9,7 @@ import { useTheme } from '@/components/ThemeProvider';
 import { Sun, Moon } from 'lucide-react';
 import { DEPARTMENT_SOURCES } from '@/lib/dataLoader';
 import { validateAvatarFile } from '@/lib/utils';
+import Toast, { type ToastMessage } from '@/components/ui/Toast';
 
 function PasswordStrength({ password }: { password: string }) {
   if (!password) return null;
@@ -71,11 +72,18 @@ export default function RegisterPage() {
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const mounted = useMounted();
   const [majorSearch, setMajorSearch] = useState('');
   const [majorOpen, setMajorOpen] = useState(false);
+
+  const showError = useCallback((message: string) => {
+    setError(message);
+    setToast({ id: Date.now(), message, variant: 'error' });
+  }, []);
+  const dismissToast = useCallback(() => setToast(null), []);
   const majorList = useMemo(() => Object.keys(DEPARTMENT_SOURCES).sort(), []);
   const filteredMajors = useMemo(
     () => majorList.filter(m => m.toLowerCase().includes(majorSearch.toLowerCase())),
@@ -102,7 +110,7 @@ export default function RegisterPage() {
     if (file) {
       const validationError = validateAvatarFile(file);
       if (validationError) {
-        setError(validationError);
+        showError(validationError);
         return;
       }
       setError(null);
@@ -115,15 +123,15 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
     if (!formData.major || !majorList.includes(formData.major)) {
-      setError('Please select a valid academic major from the dropdown.');
+      showError('Please select a valid academic major from the dropdown.');
       return;
     }
     if (formData.password !== formData.repeatPassword) {
-      setError('Passwords do not match');
+      showError('Passwords do not match');
       return;
     }
     if (formData.password.length < 8) {
-      setError('Password must be at least 8 characters');
+      showError('Password must be at least 8 characters');
       return;
     }
     setLoading(true);
@@ -136,7 +144,7 @@ export default function RegisterPage() {
         avatarFile: avatarFile,
       });
       if (result.error) {
-        setError(result.error);
+        showError(result.error);
       } else if (result.hasSession) {
         router.replace('/dashboard');
       } else {
@@ -144,7 +152,7 @@ export default function RegisterPage() {
         redirectTimerRef.current = setTimeout(() => router.push('/auth/login'), 3000);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred');
+      showError(err instanceof Error ? err.message : 'An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -178,6 +186,7 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+      <Toast toast={toast} onDismiss={dismissToast} />
       <div className={`w-full max-w-2xl ${mounted ? 'animate-fade-in' : 'opacity-0'}`}>
         <div className="bg-surface-container-lowest border-l-[3px] border-l-primary shadow-ambient-md rounded-r-xl p-8 sm:p-10">
           <div className="flex items-start justify-between gap-3 mb-8">

@@ -234,15 +234,37 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         if (validationError) return { error: validationError };
       }
 
+      const normalizedUsername = profileData.username.trim();
+      if (!normalizedUsername) {
+        return { error: 'Username is required.' };
+      }
+
       setLoading(true);
       try {
+        try {
+          const { data: taken, error: checkError } = await withSupabaseTimeout(
+            supabase.rpc('is_username_taken', { p_username: normalizedUsername }),
+            4500,
+          );
+          if (checkError) {
+            console.warn('Username availability check failed:', {
+              code: checkError.code,
+              message: checkError.message,
+            });
+          } else if (taken === true) {
+            return { error: 'Username is already taken. Please choose another one.' };
+          }
+        } catch (checkErr) {
+          console.warn('Username availability check timed out:', checkErr);
+        }
+
         const { data: authData, error: authError } = await withSupabaseTimeout(
           supabase.auth.signUp({
             email: email.trim(),
             password,
             options: {
               data: {
-                username: profileData.username.trim(),
+                username: normalizedUsername,
                 full_name: profileData.fullName.trim(),
                 major: profileData.major.trim(),
                 gender: profileData.gender,
@@ -426,6 +448,12 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         );
 
         if (profileError) {
+          if (
+            profileError.code === '23505' &&
+            profileError.message.toLowerCase().includes('username')
+          ) {
+            return { error: 'Username is already taken. Please choose another one.' };
+          }
           return { error: profileError.message };
         }
 
