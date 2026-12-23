@@ -13,7 +13,7 @@ create table if not exists public.profiles (
   username text unique not null,
   full_name text not null default '',
   email text,
-  major text not null default 'Computer Science',
+  major text not null default 'Computer Science and Engineering',
   gender text not null default 'male',
   bio text default '',
   avatar_url text,
@@ -21,6 +21,18 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Ensure older restored databases have every column expected by handle_new_user()
+alter table public.profiles add column if not exists full_name text not null default '';
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists major text not null default 'Computer Science and Engineering';
+alter table public.profiles add column if not exists gender text not null default 'male';
+alter table public.profiles add column if not exists bio text default '';
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists role text not null default 'user';
+alter table public.profiles add column if not exists created_at timestamptz not null default now();
+alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+alter table public.profiles alter column major set default 'Computer Science and Engineering';
 
 -- Helper to check role cleanly inside RLS policies without recursion
 create or replace function public.current_user_role()
@@ -43,17 +55,26 @@ as $$
 declare
   base_username text;
   candidate_username text;
+  suffix_attempt integer := 0;
 begin
   base_username := coalesce(
     nullif(trim(new.raw_user_meta_data->>'username'), ''),
-    nullif(split_part(new.email, '@', 1), ''),
+    nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
     'student'
   );
   candidate_username := base_username;
 
-  if exists (select 1 from public.profiles where username = candidate_username) then
-    candidate_username := base_username || '_' || substr(replace(new.id::text, '-', ''), 1, 6);
-  end if;
+  while exists (
+    select 1 from public.profiles where lower(username) = lower(candidate_username)
+  ) loop
+    suffix_attempt := suffix_attempt + 1;
+    if suffix_attempt = 1 then
+      candidate_username := base_username || '_' || substr(replace(new.id::text, '-', ''), 1, 6);
+    else
+      candidate_username := base_username || '_' || substr(md5(random()::text || clock_timestamp()::text), 1, 6);
+    end if;
+    exit when suffix_attempt >= 10;
+  end loop;
 
   insert into public.profiles (id, username, full_name, email, major, gender, avatar_url, role)
   values (
@@ -61,8 +82,8 @@ begin
     candidate_username,
     coalesce(new.raw_user_meta_data->>'full_name', ''),
     new.email,
-    coalesce(nullif(trim(new.raw_user_meta_data->>'major'), ''), 'Computer Science'),
-    coalesce(nullif(trim(new.raw_user_meta_data->>'gender'), ''), 'male'),
+    coalesce(nullif(trim(new.raw_user_meta_data->>'major'), ''), 'Computer Science and Engineering'),
+    coalesce(nullif(lower(trim(new.raw_user_meta_data->>'gender')), ''), 'male'),
     new.raw_user_meta_data->>'avatar_url',
     'user'
   )
