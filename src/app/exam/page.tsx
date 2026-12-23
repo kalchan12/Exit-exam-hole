@@ -603,7 +603,7 @@ function ExamContent() {
               index: number,
             ) => {
               const meta =
-                dept === 'Computer Science'
+                dept === 'Computer Science and Engineering' || dept === 'Computer Science'
                   ? { icon: '💻' }
                   : dept === 'Software Engineering'
                     ? { icon: '🛠️' }

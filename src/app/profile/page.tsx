@@ -273,7 +273,7 @@ export default function ProfilePage() {
                           <BookOpen className="w-4 h-4 text-primary" />
                         </div>
                         <span className="text-label-sm text-on-surface font-semibold truncate">
-                          {profile?.major || 'Computer Science'}
+                          {profile?.major || 'Computer Science and Engineering'}
                         </span>
                       </div>
                     </div>

@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { loadExamQuestions, resolveConfinedPath } from '../src/lib/examImporter';
-import { filterExamQuestions, type Question } from '../src/lib/dataLoader';
+import { DEPARTMENT_SOURCES, filterExamQuestions, type Question } from '../src/lib/dataLoader';
 
 describe('static exam dataset and archive confinement', () => {
   test('public/data/questions.json has unique IDs and exact answer matches', () => {
@@ -18,6 +18,7 @@ describe('static exam dataset and archive confinement', () => {
       topic: string;
       difficulty: string;
       source: string;
+      major: string;
     }>;
 
     expect(questions.length).toBe(500);
@@ -30,7 +31,18 @@ describe('static exam dataset and archive confinement', () => {
       expect(q.topic).toBeTruthy();
       expect(['easy', 'medium', 'hard']).toContain(q.difficulty);
       expect(q.source).toBeTruthy();
+      expect(q.major).toBe('Computer Science and Engineering');
     }
+  });
+
+  test('DEPARTMENT_SOURCES keeps Computer Science and Computer Science and Engineering distinct', () => {
+    const cs = DEPARTMENT_SOURCES['Computer Science'];
+    const cse = DEPARTMENT_SOURCES['Computer Science and Engineering'];
+    expect(cs).toBeDefined();
+    expect(cse).toBeDefined();
+    expect(cs).toContain('Computer Science 2015');
+    expect(cse).toContain('Exit Exam 2015');
+    expect(cs.some(src => cse.includes(src))).toBe(false);
   });
 
   test('resolveConfinedPath rejects directory traversal', () => {

@@ -21,7 +21,7 @@ export default function MajorSelect({ value, onChange }: MajorSelectProps) {
         className="input-field cursor-pointer"
       >
         <option value="Both">Both CSE &amp; Software</option>
-        <option value="CSE">Computer Science (CSE)</option>
+        <option value="CSE">Computer Science and Engineering (CSE)</option>
         <option value="Software">Software Engineering</option>
       </select>
     </div>

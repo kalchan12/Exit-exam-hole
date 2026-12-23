@@ -123,10 +123,10 @@ export function loadExamQuestions(fileInfo: ExamFileInfo, rootDir?: string): Que
           options: Array.isArray(item.options) ? item.options.map(String) : [],
           answer: String(item.answer || ''),
           explanation: String(item.explanation || ''),
-          topic: String(item.topic || 'Computer Science'),
+          topic: String(item.topic || 'Computer Science and Engineering'),
           difficulty: diff,
           source: String(item.source || fileInfo.department),
-          major: typeof item.major === 'string' ? item.major : 'Computer Science',
+          major: typeof item.major === 'string' ? item.major : 'Computer Science and Engineering',
           sub_type: typeof item.sub_type === 'string' ? item.sub_type : 'past_exam',
           year:
             typeof item.year === 'string' || typeof item.year === 'number'

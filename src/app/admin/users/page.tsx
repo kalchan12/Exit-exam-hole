@@ -158,7 +158,7 @@ export default function UserManagementPage() {
                   </div>
                   <p className="text-label-xs text-primary font-semibold">@{p.username}</p>
                   <p className="text-label-xs text-on-surface-variant mt-1">
-                    {p.major || 'Computer Science'}
+                    {p.major || 'Computer Science and Engineering'}
                   </p>
                 </div>
               </div>

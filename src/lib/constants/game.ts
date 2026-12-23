@@ -20,4 +20,8 @@ export const MAX_STREAK_DOTS = 5;
 export const ACCURACY_WEIGHT = 0.3;
 export const WEAK_TOPIC_THRESHOLD = 50;
 
-export const PINNED_DEPARTMENTS = ['Computer Science', 'Software Engineering'];
+export const PINNED_DEPARTMENTS = [
+  'Computer Science and Engineering',
+  'Computer Science',
+  'Software Engineering',
+];

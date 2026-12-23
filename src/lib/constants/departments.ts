@@ -46,9 +46,11 @@ export const DEPARTMENT_SOURCES: Record<string, string[]> = {
   Chemistry: ['Chemistry 2015', 'Chemistry 2016'],
   'Civil Engineering': ['Civil Engineering 2015', 'Civil Engineering 2016'],
   'Computer Science': [
-    'Archived Exams',
     'Computer Science 2015',
     'Computer Science 2016',
+  ],
+  'Computer Science and Engineering': [
+    'Archived Exams',
     'Exit Exam 2015',
     'Exit Exam 2016 (Jan)',
     'Exit Exam 2017',

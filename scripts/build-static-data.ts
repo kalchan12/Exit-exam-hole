@@ -172,7 +172,7 @@ function inferTopic(question: string, explanation: string): string {
   if (/\b(oop|polymorphism|inheritance|encapsulation|pointer|recursion|class|object|c\+\+|java|function)\b/.test(haystack)) {
     return 'Programming';
   }
-  return 'Computer Science';
+  return 'Computer Science and Engineering';
 }
 
 function normalizeDifficulty(value: unknown): 'easy' | 'medium' | 'hard' {
@@ -228,7 +228,7 @@ function main(): void {
         topic,
         difficulty,
         source: spec.source,
-        major: 'Computer Science',
+        major: 'Computer Science and Engineering',
         sub_type: 'past_exam',
         year: spec.year,
       };
