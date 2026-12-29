@@ -26,6 +26,7 @@ import { useExamFocus } from '@/components/ClientLayout';
 import { isAdmin } from '@/lib/rbac';
 import { deleteTopicQuestions } from '@/lib/supabaseLoader';
 import ExamDisclaimerModal from '@/components/exam/ExamDisclaimerModal';
+import ExamExitModal from '@/components/exam/ExamExitModal';
 import ExamResultsView from '@/components/exam/ExamResultsView';
 import ExamNavigator from '@/components/exam/ExamNavigator';
 import ExamQuestionPanel from '@/components/exam/ExamQuestionPanel';
@@ -43,6 +44,7 @@ import {
   WifiOff,
   RefreshCw,
   LayoutGrid,
+  PauseCircle,
 } from 'lucide-react';
 import {
   topicMeta,
@@ -64,8 +66,15 @@ interface StoredExamSession {
   isDisclaimerAccepted: boolean;
   isFinished: boolean;
   isReviewMode: boolean;
+  isPaused?: boolean;
+  savedAt?: number;
   quizScore: { correct: number; total: number };
   lastEarnedXp?: number | null;
+}
+
+interface PausedSessionSummary {
+  answeredCount: number;
+  timeLeft: number | null;
 }
 
 function getExamIdentifier(examKey: string): string {
@@ -74,6 +83,31 @@ function getExamIdentifier(examKey: string): string {
 
 function getSessionKey(examKey: string): string {
   return `cs_exam_session_${getExamIdentifier(examKey)}`;
+}
+
+function readPausedSessions(examKeys: string[]): Record<string, PausedSessionSummary> {
+  if (typeof window === 'undefined') return {};
+  const map: Record<string, PausedSessionSummary> = {};
+  for (const key of examKeys) {
+    try {
+      const raw = sessionStorage.getItem(getSessionKey(key));
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as StoredExamSession;
+      if (parsed.isDisclaimerAccepted && !parsed.isFinished && !parsed.isReviewMode) {
+        const computedTimeLeft =
+          parsed.isPaused || !parsed.endsAt
+            ? (parsed.timeLeft ?? null)
+            : Math.max(0, Math.ceil((parsed.endsAt - Date.now()) / 1000));
+        map[key] = {
+          answeredCount: Object.keys(parsed.userAnswers || {}).length,
+          timeLeft: computedTimeLeft,
+        };
+      }
+    } catch {
+      /* ignore corrupt session state */
+    }
+  }
+  return map;
 }
 
 function ExamContent() {
@@ -103,6 +137,8 @@ function ExamContent() {
   const [visitedIds, setVisitedIds] = useState<Set<string>>(new Set());
   const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
   const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
+  const [isExitModalOpen, setIsExitModalOpen] = useState(false);
+  const [pausedSessions, setPausedSessions] = useState<Record<string, PausedSessionSummary>>({});
   const [lastEarnedXp, setLastEarnedXp] = useState<number | null>(null);
   const [quizScore, setQuizScore] = useState({ correct: 0, total: 0 });
   const [isDisclaimerAccepted, setIsDisclaimerAccepted] = useState(false);
@@ -112,6 +148,7 @@ function ExamContent() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endsAtRef = useRef<number | null>(null);
   const restoredKeyRef = useRef<string | null>(null);
+  const skipPersistRef = useRef(false);
 
   const isExamFocusActive = Boolean(selectedCategory && isDisclaimerAccepted && !isFinished);
 
@@ -134,11 +171,18 @@ function ExamContent() {
       setIsFinished(false);
       setIsReviewMode(false);
       setIsDisclaimerAccepted(false);
+      setIsExitModalOpen(false);
       setTimeLeft(null);
       endsAtRef.current = null;
       restoredKeyRef.current = null;
     }
   }, [examFromUrl]);
+
+  // Refresh paused-session badges after mount or when returning to the exam list
+  useEffect(() => {
+    if (!mounted || selectedCategory || topics.length === 0) return;
+    setPausedSessions(readPausedSessions([...topics, 'Daily Challenge']));
+  }, [mounted, selectedCategory, topics]);
 
   // Hydrate progress after mount & subscribe to live updates
   useEffect(() => {
@@ -229,6 +273,7 @@ function ExamContent() {
     if (!selectedCategory || filteredQuestions.length === 0) return;
     if (restoredKeyRef.current === selectedCategory) return;
     restoredKeyRef.current = selectedCategory;
+    skipPersistRef.current = false;
 
     try {
       const raw = sessionStorage.getItem(getSessionKey(selectedCategory));
@@ -241,14 +286,16 @@ function ExamContent() {
           Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
         );
         const restoredTimeLeft =
-          parsed.endsAt && !parsed.isFinished && !parsed.isReviewMode
+          parsed.endsAt && !parsed.isPaused && !parsed.isFinished && !parsed.isReviewMode
             ? Math.max(0, Math.ceil((parsed.endsAt - Date.now()) / 1000))
             : (parsed.timeLeft ?? null);
-        endsAtRef.current = parsed.endsAt ?? null;
+        // If paused, clear endsAtRef so the timer effect resumes from the exact frozen timeLeft
+        endsAtRef.current = parsed.isPaused ? null : (parsed.endsAt ?? null);
         setTimeLeft(restoredTimeLeft);
         setIsDisclaimerAccepted(Boolean(parsed.isDisclaimerAccepted));
         setIsFinished(Boolean(parsed.isFinished));
         setIsReviewMode(Boolean(parsed.isReviewMode));
+        setIsExitModalOpen(false);
         setQuizScore(parsed.quizScore || { correct: 0, total: filteredQuestions.length });
         setLastEarnedXp(parsed.lastEarnedXp ?? null);
         return;
@@ -266,13 +313,14 @@ function ExamContent() {
     endsAtRef.current = null;
     setIsFinished(false);
     setIsReviewMode(false);
+    setIsExitModalOpen(false);
     setQuizScore({ correct: 0, total: 0 });
     setIsDisclaimerAccepted(false);
   }, [selectedCategory, filteredQuestions.length]);
 
   // Persist exam session to sessionStorage while active
   useEffect(() => {
-    if (!selectedCategory || !isDisclaimerAccepted) return;
+    if (!selectedCategory || !isDisclaimerAccepted || skipPersistRef.current) return;
     try {
       const payload: StoredExamSession = {
         userAnswers,
@@ -280,10 +328,12 @@ function ExamContent() {
         flaggedIds: Array.from(flaggedIds),
         currentIndex,
         timeLeft,
-        endsAt: endsAtRef.current,
+        endsAt: isExitModalOpen ? null : endsAtRef.current,
         isDisclaimerAccepted,
         isFinished,
         isReviewMode,
+        isPaused: isExitModalOpen,
+        savedAt: Date.now(),
         quizScore,
         lastEarnedXp,
       };
@@ -301,6 +351,7 @@ function ExamContent() {
     isDisclaimerAccepted,
     isFinished,
     isReviewMode,
+    isExitModalOpen,
     quizScore,
     lastEarnedXp,
   ]);
@@ -371,9 +422,15 @@ function ExamContent() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Start / resume wall-clock countdown only during active live exam
+  // Start / resume wall-clock countdown only during active unpaused live exam
   useEffect(() => {
-    if (!isDisclaimerAccepted || isFinished || isReviewMode || filteredQuestions.length === 0) {
+    if (
+      !isDisclaimerAccepted ||
+      isFinished ||
+      isReviewMode ||
+      isExitModalOpen ||
+      filteredQuestions.length === 0
+    ) {
       return;
     }
 
@@ -399,13 +456,13 @@ function ExamContent() {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDisclaimerAccepted, isFinished, isReviewMode, filteredQuestions.length]);
+  }, [isDisclaimerAccepted, isFinished, isReviewMode, isExitModalOpen, filteredQuestions.length]);
 
   useEffect(() => {
-    if (timeLeft === 0 && !isFinished && !isReviewMode) {
+    if (timeLeft === 0 && !isFinished && !isReviewMode && !isExitModalOpen) {
       handleFinish();
     }
-  }, [timeLeft, isFinished, isReviewMode, handleFinish]);
+  }, [timeLeft, isFinished, isReviewMode, isExitModalOpen, handleFinish]);
 
   const handleNext = useCallback(() => {
     if (currentIndex < filteredQuestions.length - 1) {
@@ -429,9 +486,154 @@ function ExamContent() {
     });
   }, [currentQuestion, isReviewMode]);
 
-  // Keyboard shortcuts during live & review exam modes (1-4 / A-D, Left/Right, F to flag)
+  const navigateBackToList = useCallback(() => {
+    if (department) {
+      router.push(`/exam?department=${encodeURIComponent(department)}`);
+    } else {
+      router.push('/exam');
+    }
+  }, [department, router]);
+
+  const stopTimerAndFreeze = useCallback((): number | null => {
+    const remaining =
+      endsAtRef.current !== null
+        ? Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000))
+        : timeLeft;
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    endsAtRef.current = null;
+    setTimeLeft(remaining);
+    return remaining;
+  }, [timeLeft]);
+
+  const handleRequestExit = useCallback(() => {
+    if (isReviewMode) {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      skipPersistRef.current = true;
+      if (selectedCategory) {
+        try {
+          sessionStorage.removeItem(getSessionKey(selectedCategory));
+        } catch {
+          /* ignore */
+        }
+      }
+      endsAtRef.current = null;
+      setTimeLeft(null);
+      setExamActive(false);
+      setSelectedCategory(null);
+      navigateBackToList();
+      return;
+    }
+
+    stopTimerAndFreeze();
+    setMobileNavigatorOpen(false);
+    setIsExitModalOpen(true);
+  }, [isReviewMode, selectedCategory, setExamActive, navigateBackToList, stopTimerAndFreeze]);
+
+  const handleResumeFromExitModal = useCallback(() => {
+    setIsExitModalOpen(false);
+  }, []);
+
+  const handlePauseAndExit = useCallback(() => {
+    const frozenTimeLeft = stopTimerAndFreeze();
+    skipPersistRef.current = true;
+    if (selectedCategory) {
+      try {
+        const payload: StoredExamSession = {
+          userAnswers,
+          visitedIds: Array.from(visitedIds),
+          flaggedIds: Array.from(flaggedIds),
+          currentIndex,
+          timeLeft: frozenTimeLeft,
+          endsAt: null,
+          isDisclaimerAccepted: true,
+          isFinished: false,
+          isReviewMode: false,
+          isPaused: true,
+          savedAt: Date.now(),
+          quizScore,
+          lastEarnedXp,
+        };
+        sessionStorage.setItem(getSessionKey(selectedCategory), JSON.stringify(payload));
+      } catch {
+        /* ignore storage errors */
+      }
+      setPausedSessions(prev => ({
+        ...prev,
+        [selectedCategory]: {
+          answeredCount: Object.keys(userAnswers).length,
+          timeLeft: frozenTimeLeft,
+        },
+      }));
+    }
+    setIsExitModalOpen(false);
+    setExamActive(false);
+    restoredKeyRef.current = null;
+    setSelectedCategory(null);
+    navigateBackToList();
+  }, [
+    stopTimerAndFreeze,
+    selectedCategory,
+    userAnswers,
+    visitedIds,
+    flaggedIds,
+    currentIndex,
+    quizScore,
+    lastEarnedXp,
+    setExamActive,
+    navigateBackToList,
+  ]);
+
+  const handleCancelAndDiscard = useCallback(() => {
+    stopTimerAndFreeze();
+    skipPersistRef.current = true;
+    if (selectedCategory) {
+      try {
+        sessionStorage.removeItem(getSessionKey(selectedCategory));
+      } catch {
+        /* ignore */
+      }
+      setPausedSessions(prev => {
+        if (!(selectedCategory in prev)) return prev;
+        const next = { ...prev };
+        delete next[selectedCategory];
+        return next;
+      });
+    }
+    setIsExitModalOpen(false);
+    setMobileNavigatorOpen(false);
+    setCurrentIndex(0);
+    setUserAnswers({});
+    setVisitedIds(new Set());
+    setFlaggedIds(new Set());
+    setLastEarnedXp(null);
+    setIsFinished(false);
+    setIsReviewMode(false);
+    setQuizScore({ correct: 0, total: 0 });
+    setTimeLeft(null);
+    setIsDisclaimerAccepted(false);
+    setExamActive(false);
+    restoredKeyRef.current = null;
+    setSelectedCategory(null);
+    navigateBackToList();
+  }, [stopTimerAndFreeze, selectedCategory, setExamActive, navigateBackToList]);
+
+  // Keyboard shortcuts during live & review exam modes (1-4 / A-D, Left/Right, F to flag, Esc to pause)
   useEffect(() => {
-    if (!selectedCategory || !isDisclaimerAccepted || isFinished || !currentQuestion) return;
+    if (
+      !selectedCategory ||
+      !isDisclaimerAccepted ||
+      isFinished ||
+      isExitModalOpen ||
+      !currentQuestion
+    ) {
+      return;
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -442,7 +644,10 @@ function ExamContent() {
         return;
       }
 
-      if (e.key === 'ArrowRight') {
+      if (e.key === 'Escape' && !isReviewMode && !mobileNavigatorOpen) {
+        e.preventDefault();
+        handleRequestExit();
+      } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         handleNext();
       } else if (e.key === 'ArrowLeft') {
@@ -481,7 +686,10 @@ function ExamContent() {
     isDisclaimerAccepted,
     isFinished,
     isReviewMode,
+    isExitModalOpen,
+    mobileNavigatorOpen,
     currentQuestion,
+    handleRequestExit,
     handleNext,
     handlePrevious,
     toggleFlagCurrent,
@@ -780,9 +988,12 @@ function ExamContent() {
 
               const meta = topicMeta[topic] || defaultMeta;
               const count = countsBySource.get(topic) || 0;
+              const pausedInfo = pausedSessions[topic];
               const userIsAdmin = isAdmin(profile ?? user);
 
               const openExam = () => {
+                skipPersistRef.current = false;
+                restoredKeyRef.current = null;
                 setSelectedCategory(topic);
                 setIsDisclaimerAccepted(false);
                 router.push(
@@ -801,18 +1012,30 @@ function ExamContent() {
                     onClick={openExam}
                     className="flex flex-col items-start p-6 text-left w-full flex-1"
                   >
-                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl mb-4 group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
-                      {is2017 ? '🎓' : meta.icon}
+                    <div className="flex items-center justify-between w-full mb-4 gap-2">
+                      <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                        {is2017 ? '🎓' : meta.icon}
+                      </div>
+                      {pausedInfo && (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-tertiary-fixed-dim/30 border border-tertiary/30 text-tertiary text-[10px] font-bold">
+                          <PauseCircle className="w-3 h-3" />
+                          Paused
+                        </span>
+                      )}
                     </div>
                     <span className="block text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left pr-6">
                       {topic}
                     </span>
                     <span className="block text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
-                      {displayDesc}
+                      {pausedInfo
+                        ? `${pausedInfo.answeredCount}/${count} answered${pausedInfo.timeLeft !== null ? ` · ${formatTime(pausedInfo.timeLeft)} left` : ''} — click to resume.`
+                        : displayDesc}
                     </span>
                     <div className="flex items-center gap-2 mt-auto">
                       <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                      <span className="text-label-xs text-on-surface-variant">Questions</span>
+                      <span className="text-label-xs text-on-surface-variant">
+                        {pausedInfo ? 'Questions · Resume' : 'Questions'}
+                      </span>
                     </div>
                   </button>
 
@@ -890,24 +1113,9 @@ function ExamContent() {
       <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => {
-              if (timerRef.current) {
-                clearInterval(timerRef.current);
-                timerRef.current = null;
-              }
-              clearCurrentSession();
-              endsAtRef.current = null;
-              setTimeLeft(null);
-              setExamActive(false);
-              setSelectedCategory(null);
-              if (department) {
-                router.push(`/exam?department=${encodeURIComponent(department)}`);
-              } else {
-                router.push('/exam');
-              }
-            }}
+            onClick={handleRequestExit}
             className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
-            aria-label="Exit Exam"
+            aria-label={isReviewMode ? 'Exit Review' : 'Pause or Exit Exam'}
           >
             <X className="w-5 h-5" />
           </button>
@@ -1054,6 +1262,19 @@ function ExamContent() {
             <p className="text-on-surface-variant">No exam questions found for this topic.</p>
           </div>
         </div>
+      )}
+
+      {isExitModalOpen && (
+        <ExamExitModal
+          examTitle={selectedCategory === 'all' ? 'Full Mock' : selectedCategory || 'Exam'}
+          answeredCount={Object.keys(userAnswers).length}
+          totalCount={filteredQuestions.length}
+          timeLeft={timeLeft}
+          formatTime={formatTime}
+          onResume={handleResumeFromExitModal}
+          onPause={handlePauseAndExit}
+          onCancel={handleCancelAndDiscard}
+        />
       )}
     </div>
   );
