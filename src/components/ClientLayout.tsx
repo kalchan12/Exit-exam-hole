@@ -58,23 +58,37 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
         <div className="min-h-screen flex items-center justify-center bg-background">
           <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : hideAppChrome ? (
-        <main className="min-h-dvh h-dvh w-full overflow-hidden bg-background">
-          <ErrorBoundary>{children}</ErrorBoundary>
-        </main>
       ) : (
-        <div className="flex flex-col lg:flex-row min-h-screen">
-          <Sidebar isCollapsed={isCollapsed} setIsCollapsed={setIsCollapsed} />
+        <div
+          className={
+            hideAppChrome
+              ? 'h-dvh w-full overflow-hidden bg-background'
+              : 'flex flex-col lg:flex-row min-h-screen'
+          }
+        >
+          {!hideAppChrome && (
+            <Sidebar isCollapsed={isCollapsed} setIsCollapsed={setIsCollapsed} />
+          )}
           <main
-            className={`flex-1 transition-all duration-300 min-h-screen pt-16 lg:pt-0 ${
-              isCollapsed ? 'lg:ml-20' : 'lg:ml-64'
-            }`}
+            className={
+              hideAppChrome
+                ? 'h-dvh w-full overflow-hidden bg-background'
+                : `flex-1 transition-all duration-300 min-h-screen pt-16 lg:pt-0 ${
+                    isCollapsed ? 'lg:ml-20' : 'lg:ml-64'
+                  }`
+            }
           >
-            <div className="max-w-full mx-auto px-margin-mobile lg:px-margin-desktop py-6 lg:py-8">
+            <div
+              className={
+                hideAppChrome
+                  ? 'h-full w-full'
+                  : 'max-w-full mx-auto px-margin-mobile lg:px-margin-desktop py-6 lg:py-8'
+              }
+            >
               <ErrorBoundary>{children}</ErrorBoundary>
             </div>
           </main>
-          <GuestUpsellModal />
+          {!hideAppChrome && <GuestUpsellModal />}
         </div>
       )}
     </ExamFocusContext.Provider>
