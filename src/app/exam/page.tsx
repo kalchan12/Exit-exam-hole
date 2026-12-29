@@ -845,7 +845,7 @@ function ExamContent() {
                   }`}
                 >
                   <div className="flex items-center justify-between w-full mb-4">
-                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-300">
                       {meta.icon}
                     </div>
                     {count === 0 && (
@@ -1013,7 +1013,7 @@ function ExamContent() {
                     className="flex flex-col items-start p-6 text-left w-full flex-1"
                   >
                     <div className="flex items-center justify-between w-full mb-4 gap-2">
-                      <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary-container transition-all duration-300">
+                      <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-300">
                         {is2017 ? '🎓' : meta.icon}
                       </div>
                       {pausedInfo && (

@@ -636,7 +636,7 @@ export default function AdminQuestionsPage() {
                     <span className="badge bg-surface-container text-on-surface-variant">
                       {q.difficulty}
                     </span>
-                    <span className="badge bg-primary-container/40 text-primary">
+                    <span className="badge bg-primary/10 text-primary">
                       {q.source}
                     </span>
                   </div>

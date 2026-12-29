@@ -390,7 +390,7 @@ export default function HomePage() {
                     <p className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Sample Session</p>
                     <p className="text-xl font-black text-on-surface mt-0.5">Exit Exam 2018</p>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-primary-container flex items-center justify-center text-primary">
+                  <div className="w-11 h-11 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                     </svg>
@@ -481,9 +481,9 @@ export default function HomePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {features.map((f, i) => {
               const accentMap: Record<string, string> = {
-                primary:   'bg-primary-container text-primary',
-                secondary: 'bg-secondary-container/60 text-secondary',
-                tertiary:  'bg-tertiary-container/50 text-tertiary',
+                primary:   'bg-primary/10 text-primary',
+                secondary: 'bg-secondary/10 text-secondary',
+                tertiary:  'bg-tertiary/10 text-tertiary',
               };
               return (
                 <div

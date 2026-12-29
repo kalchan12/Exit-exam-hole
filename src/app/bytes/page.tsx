@@ -314,7 +314,7 @@ function BytesContent() {
               >
                 <div className="card p-5 flex flex-col h-full min-h-[150px] cursor-pointer group transition-all duration-300">
                   <div className="flex items-start gap-3 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Folder className="w-4 h-4 text-primary" />
                     </div>
                     <span className="block flex-1 min-w-0">
@@ -351,7 +351,7 @@ function BytesContent() {
               >
                 <div className="card p-5 flex flex-col h-full min-h-[150px] cursor-pointer group transition-all duration-300">
                   <div className="flex items-start gap-3 mb-3">
-                    <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       <Folder className="w-4 h-4 text-primary" />
                     </div>
                     <span className="block flex-1 min-w-0">

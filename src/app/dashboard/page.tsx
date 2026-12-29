@@ -309,7 +309,7 @@ export default function Dashboard() {
             <h3 className="text-headline-xl-mobile text-on-surface mb-4">Quick Actions</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               <Link href="/exam" className="bg-surface-container-lowest rounded-xl p-5 shadow-sm border border-surface-variant hover:shadow-ambient hover:border-primary-fixed-dim transition-all group">
-                <div className="w-10 h-10 rounded-lg bg-primary-container text-primary flex items-center justify-center mb-3 group-hover:bg-primary group-hover:text-on-primary transition-colors">
+                <div className="w-10 h-10 rounded-lg bg-primary-fixed text-on-primary-fixed flex items-center justify-center mb-3 group-hover:bg-primary group-hover:text-on-primary transition-colors">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01m-.01 4h.01" />
                   </svg>

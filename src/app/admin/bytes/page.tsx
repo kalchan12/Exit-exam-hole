@@ -703,7 +703,7 @@ export default function AdminBytesPage() {
                       type="button"
                       onClick={() => handleStartEdit(byte)}
                       aria-label={`Edit ${byte.title}`}
-                      className="p-1.5 rounded-lg bg-surface-container hover:bg-primary-container text-on-surface-variant hover:text-primary transition-colors opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100"
+                      className="p-1.5 rounded-lg bg-surface-container hover:bg-primary/10 text-on-surface-variant hover:text-primary transition-colors opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>

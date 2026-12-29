@@ -218,7 +218,7 @@ export default function DocumentsPage() {
               className="card p-5 text-left hover:border-primary-fixed-dim transition-all group flex flex-col justify-between min-h-[160px]"
             >
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div className="min-w-0 flex-1">
