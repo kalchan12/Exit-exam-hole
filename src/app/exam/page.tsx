@@ -22,6 +22,7 @@ import {
 } from '@/lib/progressManager';
 import { getDailyChallenge } from '@/lib/gamification';
 import { useAuth } from '@/components/AuthProvider';
+import { useExamFocus } from '@/components/ClientLayout';
 import { isAdmin } from '@/lib/rbac';
 import { deleteTopicQuestions } from '@/lib/supabaseLoader';
 import ExamDisclaimerModal from '@/components/exam/ExamDisclaimerModal';
@@ -42,6 +43,7 @@ import {
   WifiOff,
   RefreshCw,
   LayoutGrid,
+  Maximize2,
 } from 'lucide-react';
 import {
   topicMeta,
@@ -75,6 +77,33 @@ function getSessionKey(examKey: string): string {
   return `cs_exam_session_${getExamIdentifier(examKey)}`;
 }
 
+function enterBrowserFullscreen(): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {
+        /* ignore fullscreen rejection on restricted/unsupported browsers */
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function exitBrowserFullscreen(): void {
+  if (typeof document === 'undefined') return;
+  try {
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      void document.exitFullscreen().catch(() => {
+        /* ignore */
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 function ExamContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -85,6 +114,7 @@ function ExamContent() {
       ? 'Daily Challenge'
       : searchParams.get('exam') || searchParams.get('topic') || null;
   const { user, profile } = useAuth();
+  const { setExamActive } = useExamFocus();
 
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
@@ -107,9 +137,39 @@ function ExamContent() {
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showComingSoonDepts, setShowComingSoonDepts] = useState(false);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endsAtRef = useRef<number | null>(null);
   const restoredKeyRef = useRef<string | null>(null);
+
+  const isExamFocusActive = Boolean(selectedCategory && isDisclaimerAccepted && !isFinished);
+
+  // Hide sidebar, mobile navbar, and guest upsell modal while inside an active exam session
+  useEffect(() => {
+    setExamActive(isExamFocusActive);
+    if (!isExamFocusActive) {
+      exitBrowserFullscreen();
+    }
+  }, [isExamFocusActive, setExamActive]);
+
+  // Restore app chrome and exit browser fullscreen when leaving the exam page
+  useEffect(() => {
+    return () => {
+      setExamActive(false);
+      exitBrowserFullscreen();
+    };
+  }, [setExamActive]);
+
+  // Track browser fullscreen state so users can re-enter if they press Esc
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const handleFullscreenChange = () => {
+      setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    };
+    handleFullscreenChange();
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   // Sync URL -> state on Back/Forward navigation
   useEffect(() => {
@@ -338,11 +398,13 @@ function ExamContent() {
     endsAtRef.current = null;
     setQuizScore({ correct, total: filteredQuestions.length });
     setIsFinished(true);
+    setExamActive(false);
+    exitBrowserFullscreen();
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  }, [isFinished, isReviewMode, filteredQuestions, userAnswers, user, selectedCategory]);
+  }, [isFinished, isReviewMode, filteredQuestions, userAnswers, user, selectedCategory, setExamActive]);
 
   const formatTime = (seconds: number): string => {
     const hrs = Math.floor(seconds / 3600);
@@ -825,8 +887,14 @@ function ExamContent() {
     return (
       <ExamDisclaimerModal
         selectedCategory={selectedCategory}
-        onAccept={() => setIsDisclaimerAccepted(true)}
+        onAccept={() => {
+          setIsDisclaimerAccepted(true);
+          setExamActive(true);
+          enterBrowserFullscreen();
+        }}
         onGoBack={() => {
+          setExamActive(false);
+          exitBrowserFullscreen();
           setSelectedCategory(null);
           if (department) {
             router.push(`/exam?department=${encodeURIComponent(department)}`);
@@ -863,10 +931,10 @@ function ExamContent() {
     );
   }
 
-  // --- LIVE EXAM ---
+  // --- LIVE EXAM (FULLSCREEN FOCUS MODE) ---
   return (
-    <div className="flex flex-col min-h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-4rem)]">
-      <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm rounded-t-xl">
+    <div className="flex flex-col h-dvh w-full bg-background overflow-hidden">
+      <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm">
         <div className="flex items-center gap-4">
           <button
             onClick={() => {
@@ -877,6 +945,8 @@ function ExamContent() {
               clearCurrentSession();
               endsAtRef.current = null;
               setTimeLeft(null);
+              setExamActive(false);
+              exitBrowserFullscreen();
               setSelectedCategory(null);
               if (department) {
                 router.push(`/exam?department=${encodeURIComponent(department)}`);
@@ -960,6 +1030,17 @@ function ExamContent() {
                 {formatTime(timeLeft)}
               </span>
             </div>
+          )}
+          {!isReviewMode && !isBrowserFullscreen && (
+            <button
+              type="button"
+              onClick={enterBrowserFullscreen}
+              className="w-9 h-9 rounded-lg border border-outline-variant flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+              aria-label="Enter fullscreen"
+              title="Enter fullscreen"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
           )}
           <button
             type="button"
