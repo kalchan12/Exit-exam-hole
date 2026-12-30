@@ -64,23 +64,24 @@ export default function ExamDisclaimerModal({
 
   return (
     <div className="fixed inset-0 z-[85] flex items-center justify-center p-4 sm:p-6 bg-black/50 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="card max-w-xl w-full p-6 sm:p-10 animate-in zoom-in-95 duration-300 flex flex-col items-center text-center">
-        <div className="w-16 h-16 rounded-2xl bg-primary-container flex items-center justify-center text-3xl mb-5 text-on-primary-container">
-          {is2017 ? '🎓' : isDaily ? '⚡' : isMicroFinal ? '🧠' : isMicro ? '🔌' : '📝'}
-        </div>
+      <div className="relative overflow-hidden rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 shadow-ambient-lg max-w-xl w-full animate-in zoom-in-95 duration-300 flex flex-col items-center text-center">
+        <div className="h-1 w-full bg-gradient-to-r from-primary via-primary/70 to-secondary" />
+        <div className="p-6 sm:p-10 w-full flex flex-col items-center">
+          <div className="w-14 h-14 rounded-2xl bg-primary/[0.08] border border-primary/20 flex items-center justify-center text-2xl mb-5">
+            {is2017 ? '🎓' : isDaily ? '⚡' : isMicroFinal ? '🧠' : isMicro ? '🔌' : '📝'}
+          </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-2">
-          {isMicro && (
-            <span className="px-2.5 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container text-[11px] font-bold">
-              Course Exam Prep · CSEg 4207
-            </span>
-          )}
-          {hasSavedSession && (
-            <span className="px-2.5 py-0.5 rounded-full bg-secondary-fixed-dim/40 text-secondary border border-secondary/30 text-[11px] font-bold">
-              {savedSession?.isPaused ? 'Paused Session' : 'Interrupted Session Found'}
-            </span>
-          )}
-        </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
+            {isMicro && <span className="text-primary">CSEg 4207 · Course Prep</span>}
+            {hasSavedSession && (
+              <>
+                {isMicro && <span className="text-outline">•</span>}
+                <span className="text-secondary">
+                  {savedSession?.isPaused ? 'Paused Session' : 'Interrupted Session Found'}
+                </span>
+              </>
+            )}
+          </div>
 
         <h2 className="text-headline-2xl font-bold text-on-surface tracking-tight mb-3">
           {displayTitle}
@@ -188,6 +189,7 @@ export default function ExamDisclaimerModal({
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

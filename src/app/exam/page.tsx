@@ -813,47 +813,50 @@ function ExamContent() {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-start gap-6">
-          <div className="flex-1">
-            <h1 className="text-headline-2xl font-bold text-on-surface">Exit Exam</h1>
-            <p className="text-body-base text-on-surface-variant mt-1">
-              Select your department to access authentic past-year exit exam questions, timed to build your competitive edge.
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+          <div className="flex-1 space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
+              Timed Simulator
+            </div>
+            <h1 className="text-headline-3xl font-extrabold text-on-surface tracking-tight">Exit Exam</h1>
+            <p className="text-body-base text-on-surface-variant max-w-xl">
+              Select your department to practice past-year exit exams in distraction-free focus mode with full explanations after submission.
             </p>
           </div>
-          <div className="card bg-surface-container/60 backdrop-blur-sm p-4 shrink-0 flex items-center gap-5 min-w-[240px] self-start">
-            <div className="text-center flex-1">
+          <div className="flex items-center gap-6 shrink-0 rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 px-6 py-4 shadow-ambient">
+            <div className="text-center">
               <div className="flex items-center justify-center gap-1.5">
                 <Zap className="w-4 h-4 text-primary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                <span className="text-headline-xl-mobile font-extrabold text-on-surface tabular-nums">
                   {progress.xp.toLocaleString()}
                 </span>
               </div>
-              <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">XP</div>
+              <div className="text-label-xs text-on-surface-variant mt-0.5">XP</div>
             </div>
-            <div className="w-px h-10 bg-outline-variant/50" />
-            <div className="text-center flex-1">
+            <div className="w-px h-8 bg-outline-variant/80" />
+            <div className="text-center">
               <div className="flex items-center justify-center gap-1.5">
                 <Flame className="w-4 h-4 text-secondary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                <span className="text-headline-xl-mobile font-extrabold text-on-surface tabular-nums">
                   {progress.streak}
                 </span>
               </div>
-              <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">Day Streak</div>
+              <div className="text-label-xs text-on-surface-variant mt-0.5">Streak</div>
             </div>
-            <div className="w-px h-10 bg-outline-variant/50" />
-            <div className="text-center flex-1">
+            <div className="w-px h-8 bg-outline-variant/80" />
+            <div className="text-center">
               <div className="flex items-center justify-center gap-1.5">
                 <FileText className="w-4 h-4 text-tertiary" />
-                <span className="text-headline-xl-mobile font-bold text-on-surface tabular-nums">
+                <span className="text-headline-xl-mobile font-extrabold text-on-surface tabular-nums">
                   {questions.length.toLocaleString()}
                 </span>
               </div>
-              <div className="text-label-xs text-on-surface-variant font-medium mt-0.5">Exam Qs</div>
+              <div className="text-label-xs text-on-surface-variant mt-0.5">Exam Qs</div>
             </div>
           </div>
         </div>
 
-        <div className="relative max-w-2xl mx-auto">
+        <div className="relative max-w-2xl">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-variant" />
           <input
             type="text"
@@ -861,34 +864,35 @@ function ExamContent() {
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search departments..."
             aria-label="Search departments"
-            className="input-field pl-11 border-outline"
+            className="input-field pl-11"
           />
         </div>
 
         <Link
           href="/microcomputer"
-          className="card-hover p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-primary/25 bg-primary-container/15 group"
+          className="group relative overflow-hidden rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 shadow-ambient transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-ambient-md p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
         >
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+          <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-primary to-secondary" />
+          <div className="flex items-start sm:items-center gap-4 pl-1">
+            <div className="w-12 h-12 rounded-xl bg-primary/[0.08] border border-primary/20 text-primary flex items-center justify-center shrink-0">
               <Cpu className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-headline-xl-mobile font-bold text-on-surface group-hover:text-primary transition-colors">
-                  Microcomputer &amp; Interfacing (Course Exam Prep)
-                </h2>
-                <span className="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container text-[10px] font-bold">
-                  Not an Exit Exam
-                </span>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-on-surface-variant">
+                <span className="text-primary">CSEg 4207 · Course Prep</span>
+                <span className="text-outline">•</span>
+                <span>Not an Exit Exam</span>
               </div>
-              <p className="text-label-sm text-on-surface-variant mt-1">
-                CSEg 4207 Chapters 1–6 quizzes, 50-question Final Exam, expanded summary notes, and full answer explanations.
+              <h2 className="text-headline-xl-mobile font-bold text-on-surface group-hover:text-primary transition-colors">
+                Microcomputer &amp; Interfacing
+              </h2>
+              <p className="text-label-sm text-on-surface-variant">
+                Chapters 1–6 quizzes, 50-question Final Exam, expanded summary notes &amp; full answer explanations.
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-label-sm font-bold text-primary shrink-0">
-            Open Section <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+          <span className="inline-flex items-center gap-1.5 text-label-sm font-semibold text-primary shrink-0 pl-1 sm:pl-0">
+            Open Hub <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </span>
         </Link>
 
@@ -916,32 +920,39 @@ function ExamContent() {
                   key={dept}
                   onClick={() => router.push(`/exam?department=${encodeURIComponent(dept)}`)}
                   style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
-                  className={`card-hover flex flex-col items-start p-6 text-left group animate-in fade-in slide-in-from-bottom-4 ${
-                    count === 0 ? 'opacity-75' : ''
+                  className={`group flex flex-col items-start p-6 text-left rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 shadow-ambient transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-ambient-md animate-in fade-in slide-in-from-bottom-4 ${
+                    count === 0 ? 'opacity-65' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between w-full mb-4">
-                    <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-300">
+                  <div className="flex items-center justify-between w-full mb-5">
+                    <div className="w-11 h-11 rounded-xl bg-primary/[0.08] border border-primary/15 flex items-center justify-center text-lg group-hover:bg-primary/[0.12] transition-colors">
                       {meta.icon}
                     </div>
-                    {count === 0 && (
-                      <span className="badge bg-surface-container-highest text-on-surface-variant text-[10px]">
-                        Coming Soon
+                    {count === 0 ? (
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-on-surface-variant">
+                        Coming soon
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-secondary">
+                        <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+                        Ready
                       </span>
                     )}
                   </div>
 
-                  <span className="block text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors">
+                  <span className="block text-[17px] font-bold text-on-surface leading-snug mb-1.5 group-hover:text-primary transition-colors">
                     {dept}
                   </span>
 
-                  <span className="block text-label-sm text-on-surface-variant flex-1 mb-4">
+                  <span className="block text-label-xs text-on-surface-variant flex-1 mb-5">
                     {sources.length} exam set{sources.length !== 1 ? 's' : ''} configured
                   </span>
 
-                  <div className="flex items-center gap-2 mt-auto">
-                    <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                    <span className="text-label-xs text-on-surface-variant">Questions</span>
+                  <div className="w-full pt-3.5 border-t border-outline-variant/60 flex items-center justify-between">
+                    <span className="text-label-xs font-semibold text-on-surface tabular-nums">
+                      {count} <span className="font-normal text-on-surface-variant">questions</span>
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                   </div>
                 </button>
               );
@@ -1081,36 +1092,40 @@ function ExamContent() {
                 <div
                   key={topic}
                   style={{ animationDelay: `${index * 40}ms` }}
-                  className="card-hover relative flex flex-col text-left group animate-in fade-in slide-in-from-bottom-4"
+                  className="group relative flex flex-col overflow-hidden rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 shadow-ambient transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-ambient-md animate-in fade-in slide-in-from-bottom-4"
                 >
+                  {pausedInfo && <div className="h-[3px] w-full bg-secondary" />}
                   <button
                     type="button"
                     onClick={openExam}
                     className="flex flex-col items-start p-6 text-left w-full flex-1"
                   >
-                    <div className="flex items-center justify-between w-full mb-4 gap-2">
-                      <div className="w-11 h-11 rounded-xl bg-surface-container flex items-center justify-center text-xl group-hover:scale-110 group-hover:bg-primary/10 transition-all duration-300">
+                    <div className="flex items-center justify-between w-full mb-5 gap-2">
+                      <div className="w-11 h-11 rounded-xl bg-primary/[0.08] border border-primary/15 flex items-center justify-center text-lg group-hover:bg-primary/[0.12] transition-colors">
                         {is2017 ? '🎓' : meta.icon}
                       </div>
                       {pausedInfo && (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-tertiary-fixed-dim/30 border border-tertiary/30 text-tertiary text-[10px] font-bold">
-                          <PauseCircle className="w-3 h-3" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-secondary">
+                          <PauseCircle className="w-3.5 h-3.5" />
                           Paused
                         </span>
                       )}
                     </div>
-                    <span className="block text-headline-xl-mobile font-bold text-on-surface mb-2 group-hover:text-primary transition-colors text-left pr-6">
+                    <span className="block text-[17px] font-bold text-on-surface leading-snug mb-1.5 group-hover:text-primary transition-colors text-left pr-6">
                       {topic}
                     </span>
-                    <span className="block text-label-sm text-on-surface-variant flex-1 mb-4 text-left">
+                    <span className="block text-label-xs text-on-surface-variant leading-relaxed flex-1 mb-5 text-left">
                       {pausedInfo
                         ? `${pausedInfo.answeredCount}/${count} answered${pausedInfo.timeLeft !== null ? ` · ${formatTime(pausedInfo.timeLeft)} left` : ''} — click to resume.`
                         : displayDesc}
                     </span>
-                    <div className="flex items-center gap-2 mt-auto">
-                      <span className="text-sm font-bold text-primary tabular-nums">{count}</span>
-                      <span className="text-label-xs text-on-surface-variant">
-                        {pausedInfo ? 'Questions · Resume' : 'Questions'}
+                    <div className="w-full pt-3.5 border-t border-outline-variant/60 flex items-center justify-between">
+                      <span className="text-label-xs font-semibold text-on-surface tabular-nums">
+                        {count} <span className="font-normal text-on-surface-variant">questions</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-label-xs font-semibold text-primary">
+                        {pausedInfo ? 'Resume' : 'Start'}
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                       </span>
                     </div>
                   </button>

@@ -44,21 +44,23 @@ export default function ExamExitModal({
       onClick={onResume}
     >
       <div
-        className="card max-w-md w-full p-6 sm:p-8 shadow-ambient-lg border border-outline-variant animate-in zoom-in-95 duration-200 space-y-6"
+        className="overflow-hidden rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/80 shadow-ambient-lg max-w-md w-full animate-in zoom-in-95 duration-200"
         onClick={e => e.stopPropagation()}
       >
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-tertiary-fixed-dim/30 text-tertiary flex items-center justify-center mx-auto">
-            <Pause className="w-6 h-6" />
+        <div className="h-1 w-full bg-gradient-to-r from-primary to-secondary" />
+        <div className="p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-primary/[0.08] border border-primary/20 text-primary flex items-center justify-center mx-auto">
+              <Pause className="w-5 h-5" />
+            </div>
+            <h2 id="exam-exit-modal-title" className="text-headline-xl-mobile font-bold text-on-surface">
+              Leaving Exam?
+            </h2>
+            <p className="text-label-sm text-on-surface-variant">
+              Your timer is paused while you decide what to do with{' '}
+              <span className="font-semibold text-on-surface">{examTitle}</span>. Saved progress persists across reloads and closed tabs.
+            </p>
           </div>
-          <h2 id="exam-exit-modal-title" className="text-headline-xl-mobile font-bold text-on-surface">
-            Leaving Exam?
-          </h2>
-          <p className="text-label-sm text-on-surface-variant">
-            Your timer is paused while you decide what to do with{' '}
-            <span className="font-semibold text-on-surface">{examTitle}</span>. Saved progress persists across reloads and closed tabs.
-          </p>
-        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="p-3 rounded-xl bg-surface-container border border-outline-variant flex items-center gap-2.5">
@@ -101,11 +103,12 @@ export default function ExamExitModal({
           <button
             type="button"
             onClick={onCancel}
-            className="w-full py-2.5 px-4 rounded-lg border border-error/30 bg-error-container/20 text-error hover:bg-error-container/40 transition-colors text-label-sm font-semibold inline-flex items-center justify-center gap-2"
+            className="w-full py-2.5 px-4 rounded-lg border border-error/30 bg-error/[0.08] text-error hover:bg-error/[0.14] transition-colors text-label-sm font-semibold inline-flex items-center justify-center gap-2"
           >
             <Trash2 className="w-4 h-4" />
             Abort Exam &amp; Discard
           </button>
+        </div>
         </div>
       </div>
     </div>
