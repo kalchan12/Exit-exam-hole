@@ -6,6 +6,7 @@ import { Flag, X } from 'lucide-react';
 interface ExamNavigatorProps {
   filteredQuestions: Question[];
   userAnswers: Record<string, string>;
+  selfGrades?: Record<string, 'correct' | 'review'>;
   visitedQuestionIds?: Set<string>;
   flaggedQuestionIds?: Set<string>;
   currentIndex: number;
@@ -20,6 +21,7 @@ interface ExamNavigatorProps {
 export default function ExamNavigator({
   filteredQuestions,
   userAnswers,
+  selfGrades,
   visitedQuestionIds,
   flaggedQuestionIds,
   currentIndex,
@@ -30,7 +32,9 @@ export default function ExamNavigator({
   onFinish,
   onBackToResults,
 }: ExamNavigatorProps) {
-  const answeredCount = Object.keys(userAnswers).length;
+  const answeredCount = filteredQuestions.filter(
+    q => (userAnswers[q.id] || '').trim().length > 0,
+  ).length;
   const pct = filteredQuestions.length > 0 ? (answeredCount / filteredQuestions.length) * 100 : 0;
 
   const content = (
@@ -78,12 +82,20 @@ export default function ExamNavigator({
         <div className="grid grid-cols-5 gap-2">
           {filteredQuestions.map((q, idx) => {
             const isCurrent = currentIndex === idx;
-            const isAnswered = Boolean(userAnswers[q.id]);
+            const isDef = q.type === 'define' || q.options.length === 0;
+            const answerVal = (userAnswers[q.id] || '').trim();
+            const isAnswered = answerVal.length > 0;
             const isSkipped = !isAnswered && Boolean(visitedQuestionIds?.has(q.id));
             const isFlagged = Boolean(flaggedQuestionIds?.has(q.id));
-            const isCorrectFlag = isReviewMode ? userAnswers[q.id] === q.answer : false;
+            const isCorrectFlag = isReviewMode
+              ? isDef
+                ? selfGrades?.[q.id] === 'correct'
+                : answerVal === q.answer
+              : false;
             const isWrong = isReviewMode
-              ? Boolean(userAnswers[q.id]) && userAnswers[q.id] !== q.answer
+              ? isDef
+                ? selfGrades?.[q.id] === 'review'
+                : isAnswered && answerVal !== q.answer
               : false;
 
             let btnClass =

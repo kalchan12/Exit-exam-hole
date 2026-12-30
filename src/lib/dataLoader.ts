@@ -5,6 +5,23 @@ export { DEFAULT_COURSES, DEPARTMENT_SOURCES };
 
 export const EXAM_EXCLUDED_SOURCES = ['Resource', 'Study Material', 'GitHub', 'Local'] as const;
 
+export const MICROCOMPUTER_COURSE_NAME = 'Microcomputer & Interfacing';
+
+export const MICROCOMPUTER_EXAM_SOURCES = [
+  'Microcomputer Ch. 1',
+  'Microcomputer Ch. 2',
+  'Microcomputer Ch. 3',
+  'Microcomputer Ch. 4',
+  'Microcomputer Ch. 5',
+  'Microcomputer Ch. 6',
+  'Microcomputer Final Exam',
+] as const;
+
+export function isMicrocomputerSource(source: string | null | undefined): boolean {
+  if (!source) return false;
+  return (MICROCOMPUTER_EXAM_SOURCES as readonly string[]).includes(source);
+}
+
 /** Filter out reference/material items so exam & daily challenge pools share the same indices. */
 export function filterExamQuestions(questions: Question[]): Question[] {
   return questions.filter(
@@ -13,6 +30,8 @@ export function filterExamQuestions(questions: Question[]): Question[] {
 }
 
 // --- Types ---
+
+export type QuestionType = 'mcq' | 'true_false' | 'define';
 
 export interface Question {
   id: string;
@@ -23,6 +42,7 @@ export interface Question {
   topic: string;
   difficulty: 'easy' | 'medium' | 'hard';
   source: string;
+  type?: QuestionType;
   major?: string;
   sub_type?: string;
   year?: string | number;
@@ -86,6 +106,7 @@ const OFFLINE_CACHE_TTL_MS = 15_000;
 
 let questionsCache: Question[] | null = null;
 let questionsCacheDegradedAt: number | null = null;
+let microQuestionsCache: Question[] | null = null;
 let notesCache: Note[] | null = null;
 let notesCacheDegradedAt: number | null = null;
 let bytesCache: Byte[] | null = null;
@@ -109,6 +130,7 @@ export function isBackendOffline(): boolean {
 export function invalidateQuestionsCache(): void {
   questionsCache = null;
   questionsCacheDegradedAt = null;
+  microQuestionsCache = null;
 }
 
 export function invalidateNotesCache(): void {
@@ -132,6 +154,10 @@ function normalizeQuestionRow(q: Record<string, unknown>): Question {
   const difficulty: 'easy' | 'medium' | 'hard' =
     diffRaw === 'easy' || diffRaw === 'hard' ? diffRaw : 'medium';
 
+  const typeRaw = typeof q.type === 'string' ? q.type : undefined;
+  const type: QuestionType | undefined =
+    typeRaw === 'mcq' || typeRaw === 'true_false' || typeRaw === 'define' ? typeRaw : undefined;
+
   return {
     id: String(q.id || ''),
     question: String(q.question || ''),
@@ -141,6 +167,7 @@ function normalizeQuestionRow(q: Record<string, unknown>): Question {
     topic: String(q.topic || 'General'),
     difficulty,
     source: String(q.source || 'Manual'),
+    ...(type ? { type } : {}),
     major: typeof q.major === 'string' ? q.major : undefined,
     sub_type: typeof q.sub_type === 'string' ? q.sub_type : undefined,
     year:
@@ -235,6 +262,17 @@ export async function getQuestions(): Promise<Question[]> {
   questionsCache = unique;
   questionsCacheDegradedAt = !remote.ok && isSupabaseConfigured() ? Date.now() : null;
   return unique;
+}
+
+/** Offline-first course exam prep questions for Microcomputer & Interfacing (kept separate from Exit Exams). */
+export async function getMicrocomputerQuestions(): Promise<Question[]> {
+  if (microQuestionsCache) return microQuestionsCache;
+  const raw = await fetchStaticJson<Record<string, unknown>>('/data/microcomputer-questions.json');
+  const normalized = raw.map(normalizeQuestionRow);
+  if (normalized.length > 0) {
+    microQuestionsCache = normalized;
+  }
+  return normalized;
 }
 
 // --- Local Custom Storage Helpers ---

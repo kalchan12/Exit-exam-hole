@@ -13,6 +13,7 @@ import { supabase, isSupabaseConfigured, withSupabaseTimeout } from '@/lib/supab
 import type { User } from '@supabase/supabase-js';
 import type { UserRole } from '@/lib/constants/admin';
 import { resetProgress } from '@/lib/progressManager';
+import { clearAllExamSessions } from '@/lib/examSession';
 import { getSafeImageExtension, validateAvatarFile } from '@/lib/utils';
 
 function clearSupabaseAuthStorage(): void {
@@ -474,15 +475,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('isGuest');
       clearSupabaseAuthStorage();
-      try {
-        Object.keys(sessionStorage).forEach(key => {
-          if (key.startsWith('cs_exam_session_')) {
-            sessionStorage.removeItem(key);
-          }
-        });
-      } catch {
-        /* ignore storage errors */
-      }
+      clearAllExamSessions();
     }
     lastFetchedProfileRef.current = null;
     resetProgress();

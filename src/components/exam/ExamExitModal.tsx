@@ -55,7 +55,8 @@ export default function ExamExitModal({
             Leaving Exam?
           </h2>
           <p className="text-label-sm text-on-surface-variant">
-            Your timer is paused while you decide what to do with <span className="font-semibold text-on-surface">{examTitle}</span>.
+            Your timer is paused while you decide what to do with{' '}
+            <span className="font-semibold text-on-surface">{examTitle}</span>. Saved progress persists across reloads and closed tabs.
           </p>
         </div>
 
@@ -103,7 +104,7 @@ export default function ExamExitModal({
             className="w-full py-2.5 px-4 rounded-lg border border-error/30 bg-error-container/20 text-error hover:bg-error-container/40 transition-colors text-label-sm font-semibold inline-flex items-center justify-center gap-2"
           >
             <Trash2 className="w-4 h-4" />
-            Cancel Exam &amp; Discard
+            Abort Exam &amp; Discard
           </button>
         </div>
       </div>

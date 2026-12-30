@@ -7,13 +7,24 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import {
   filterExamQuestions,
   getQuestions,
+  getMicrocomputerQuestions,
+  isMicrocomputerSource,
   type Question,
   invalidateQuestionsCache,
   DEPARTMENT_SOURCES,
   isBackendOffline,
 } from '@/lib/dataLoader';
 import {
-  getLocalDateKey,
+  clearExamSession,
+  getExamIdentifier,
+  getRemainingSecondsFromSession,
+  loadExamSession,
+  readSavedExamSummaries,
+  saveExamSession,
+  type SavedSessionSummary,
+  type StoredExamSession,
+} from '@/lib/examSession';
+import {
   getProgress,
   recordExamSubmission,
   syncProgressToRemote,
@@ -45,6 +56,9 @@ import {
   RefreshCw,
   LayoutGrid,
   PauseCircle,
+  Pause,
+  Cpu,
+  ArrowRight,
 } from 'lucide-react';
 import {
   topicMeta,
@@ -55,60 +69,6 @@ import {
   BACK_LINK_CLASSES,
 } from '@/lib/constants/exam';
 import { PINNED_DEPARTMENTS } from '@/lib/constants/game';
-
-interface StoredExamSession {
-  userAnswers: Record<string, string>;
-  visitedIds: string[];
-  flaggedIds?: string[];
-  currentIndex: number;
-  timeLeft: number | null;
-  endsAt?: number | null;
-  isDisclaimerAccepted: boolean;
-  isFinished: boolean;
-  isReviewMode: boolean;
-  isPaused?: boolean;
-  savedAt?: number;
-  quizScore: { correct: number; total: number };
-  lastEarnedXp?: number | null;
-}
-
-interface PausedSessionSummary {
-  answeredCount: number;
-  timeLeft: number | null;
-}
-
-function getExamIdentifier(examKey: string): string {
-  return examKey === 'Daily Challenge' ? `Daily Challenge:${getLocalDateKey()}` : examKey;
-}
-
-function getSessionKey(examKey: string): string {
-  return `cs_exam_session_${getExamIdentifier(examKey)}`;
-}
-
-function readPausedSessions(examKeys: string[]): Record<string, PausedSessionSummary> {
-  if (typeof window === 'undefined') return {};
-  const map: Record<string, PausedSessionSummary> = {};
-  for (const key of examKeys) {
-    try {
-      const raw = sessionStorage.getItem(getSessionKey(key));
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as StoredExamSession;
-      if (parsed.isDisclaimerAccepted && !parsed.isFinished && !parsed.isReviewMode) {
-        const computedTimeLeft =
-          parsed.isPaused || !parsed.endsAt
-            ? (parsed.timeLeft ?? null)
-            : Math.max(0, Math.ceil((parsed.endsAt - Date.now()) / 1000));
-        map[key] = {
-          answeredCount: Object.keys(parsed.userAnswers || {}).length,
-          timeLeft: computedTimeLeft,
-        };
-      }
-    } catch {
-      /* ignore corrupt session state */
-    }
-  }
-  return map;
-}
 
 function ExamContent() {
   const router = useRouter();
@@ -123,6 +83,7 @@ function ExamContent() {
   const { setExamActive } = useExamFocus();
 
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [microQuestions, setMicroQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
   const [loadingData, setLoadingData] = useState(true);
   const [offlineMode, setOfflineMode] = useState(false);
@@ -134,14 +95,19 @@ function ExamContent() {
   const [isFinished, setIsFinished] = useState(false);
   const [isReviewMode, setIsReviewMode] = useState(false);
   const [userAnswers, setUserAnswers] = useState<Record<string, string>>({});
+  const [selfGrades, setSelfGrades] = useState<Record<string, 'correct' | 'review'>>({});
   const [visitedIds, setVisitedIds] = useState<Set<string>>(new Set());
   const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
   const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
-  const [pausedSessions, setPausedSessions] = useState<Record<string, PausedSessionSummary>>({});
+  const [pausedSessions, setPausedSessions] = useState<Record<string, SavedSessionSummary>>({});
   const [lastEarnedXp, setLastEarnedXp] = useState<number | null>(null);
-  const [quizScore, setQuizScore] = useState({ correct: 0, total: 0 });
+  const [quizScore, setQuizScore] = useState<{ correct: number; total: number; writtenCount?: number }>({
+    correct: 0,
+    total: 0,
+  });
   const [isDisclaimerAccepted, setIsDisclaimerAccepted] = useState(false);
+  const [hasSavedSessionForCurrent, setHasSavedSessionForCurrent] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showComingSoonDepts, setShowComingSoonDepts] = useState(false);
@@ -178,11 +144,12 @@ function ExamContent() {
     }
   }, [examFromUrl]);
 
-  // Refresh paused-session badges after mount or when returning to the exam list
+  // Refresh paused/interrupted-session badges after mount or when returning to the exam list
   useEffect(() => {
-    if (!mounted || selectedCategory || topics.length === 0) return;
-    setPausedSessions(readPausedSessions([...topics, 'Daily Challenge']));
-  }, [mounted, selectedCategory, topics]);
+    if (!mounted || selectedCategory) return;
+    const microSources = Array.from(new Set(microQuestions.map(q => q.source)));
+    setPausedSessions(readSavedExamSummaries([...topics, ...microSources, 'Daily Challenge']));
+  }, [mounted, selectedCategory, topics, microQuestions]);
 
   // Hydrate progress after mount & subscribe to live updates
   useEffect(() => {
@@ -212,9 +179,13 @@ function ExamContent() {
   const loadData = useCallback(async (forceRetry = false) => {
     setLoadingData(true);
     if (forceRetry) invalidateQuestionsCache();
-    const allQs = await getQuestions();
+    const [allQs, microQs] = await Promise.all([
+      getQuestions(),
+      getMicrocomputerQuestions(),
+    ]);
     const examQs = filterExamQuestions(allQs);
     setQuestions(examQs);
+    setMicroQuestions(microQs);
     setOfflineMode(isBackendOffline());
 
     const sourceSet = new Set(examQs.map(q => q.source));
@@ -260,57 +231,59 @@ function ExamContent() {
 
   const filteredQuestions = useMemo(() => {
     if (!selectedCategory) return [];
+    if (isMicrocomputerSource(selectedCategory)) {
+      return microQuestions.filter(q => q.source === selectedCategory);
+    }
     if (selectedCategory === 'Daily Challenge') {
       const indices = getDailyChallenge(questions.length);
       return indices.map(i => questions[i]).filter(Boolean);
     }
     if (selectedCategory === 'all') return questions;
     return questions.filter(q => q.source === selectedCategory);
-  }, [questions, selectedCategory]);
+  }, [questions, microQuestions, selectedCategory]);
 
-  // Restore sessionStorage state when entering an exam
+  // Restore localStorage state when entering an exam (supports resume after pause OR interruption)
   useEffect(() => {
     if (!selectedCategory || filteredQuestions.length === 0) return;
     if (restoredKeyRef.current === selectedCategory) return;
     restoredKeyRef.current = selectedCategory;
     skipPersistRef.current = false;
 
-    try {
-      const raw = sessionStorage.getItem(getSessionKey(selectedCategory));
-      if (raw) {
-        const parsed = JSON.parse(raw) as StoredExamSession;
-        setUserAnswers(parsed.userAnswers || {});
-        setVisitedIds(new Set(parsed.visitedIds || []));
-        setFlaggedIds(new Set(parsed.flaggedIds || []));
-        setCurrentIndex(
-          Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
-        );
-        const restoredTimeLeft =
-          parsed.endsAt && !parsed.isPaused && !parsed.isFinished && !parsed.isReviewMode
-            ? Math.max(0, Math.ceil((parsed.endsAt - Date.now()) / 1000))
-            : (parsed.timeLeft ?? null);
-        // If paused, clear endsAtRef so the timer effect resumes from the exact frozen timeLeft
-        endsAtRef.current = parsed.isPaused ? null : (parsed.endsAt ?? null);
-        setTimeLeft(restoredTimeLeft);
-        setIsDisclaimerAccepted(Boolean(parsed.isDisclaimerAccepted));
-        setIsFinished(Boolean(parsed.isFinished));
-        setIsReviewMode(Boolean(parsed.isReviewMode));
-        setIsExitModalOpen(false);
-        setQuizScore(parsed.quizScore || { correct: 0, total: filteredQuestions.length });
-        setLastEarnedXp(parsed.lastEarnedXp ?? null);
-        return;
-      }
-    } catch {
-      /* ignore corrupt session state */
+    const parsed = loadExamSession(selectedCategory);
+    if (parsed) {
+      setUserAnswers(parsed.userAnswers || {});
+      setSelfGrades(parsed.selfGrades || {});
+      setVisitedIds(new Set(parsed.visitedIds || []));
+      setFlaggedIds(new Set(parsed.flaggedIds || []));
+      setCurrentIndex(
+        Math.min(parsed.currentIndex || 0, Math.max(0, filteredQuestions.length - 1)),
+      );
+      const restoredTimeLeft = getRemainingSecondsFromSession(parsed);
+      // Freeze until user explicitly hits Resume if the session was interrupted/paused
+      endsAtRef.current = null;
+      setTimeLeft(restoredTimeLeft);
+      const isInProgress =
+        Boolean(parsed.isDisclaimerAccepted) && !parsed.isFinished && !parsed.isReviewMode;
+      setHasSavedSessionForCurrent(isInProgress);
+      // Show Resume/Abort interstitial for in-progress saved sessions; restore finished/review immediately
+      setIsDisclaimerAccepted(isInProgress ? false : Boolean(parsed.isDisclaimerAccepted));
+      setIsFinished(Boolean(parsed.isFinished));
+      setIsReviewMode(Boolean(parsed.isReviewMode));
+      setIsExitModalOpen(false);
+      setQuizScore(parsed.quizScore || { correct: 0, total: filteredQuestions.length });
+      setLastEarnedXp(parsed.lastEarnedXp ?? null);
+      return;
     }
 
     setUserAnswers({});
+    setSelfGrades({});
     setVisitedIds(new Set());
     setFlaggedIds(new Set());
     setLastEarnedXp(null);
     setCurrentIndex(0);
     setTimeLeft(null);
     endsAtRef.current = null;
+    setHasSavedSessionForCurrent(false);
     setIsFinished(false);
     setIsReviewMode(false);
     setIsExitModalOpen(false);
@@ -318,40 +291,85 @@ function ExamContent() {
     setIsDisclaimerAccepted(false);
   }, [selectedCategory, filteredQuestions.length]);
 
-  // Persist exam session to sessionStorage while active
+  // Persist exam session to localStorage so reloads, tab closes, and interruptions can resume
   useEffect(() => {
     if (!selectedCategory || !isDisclaimerAccepted || skipPersistRef.current) return;
-    try {
-      const payload: StoredExamSession = {
-        userAnswers,
-        visitedIds: Array.from(visitedIds),
-        flaggedIds: Array.from(flaggedIds),
-        currentIndex,
-        timeLeft,
-        endsAt: isExitModalOpen ? null : endsAtRef.current,
-        isDisclaimerAccepted,
-        isFinished,
-        isReviewMode,
-        isPaused: isExitModalOpen,
-        savedAt: Date.now(),
-        quizScore,
-        lastEarnedXp,
-      };
-      sessionStorage.setItem(getSessionKey(selectedCategory), JSON.stringify(payload));
-    } catch {
-      /* ignore storage errors */
-    }
+    const payload: StoredExamSession = {
+      userAnswers,
+      visitedIds: Array.from(visitedIds),
+      flaggedIds: Array.from(flaggedIds),
+      selfGrades,
+      currentIndex,
+      timeLeft,
+      endsAt: isExitModalOpen ? null : endsAtRef.current,
+      isDisclaimerAccepted,
+      isFinished,
+      isReviewMode,
+      isPaused: isExitModalOpen,
+      savedAt: Date.now(),
+      totalCount: filteredQuestions.length,
+      quizScore,
+      lastEarnedXp,
+    };
+    saveExamSession(selectedCategory, payload);
   }, [
     selectedCategory,
     userAnswers,
     visitedIds,
     flaggedIds,
+    selfGrades,
     currentIndex,
     timeLeft,
     isDisclaimerAccepted,
     isFinished,
     isReviewMode,
     isExitModalOpen,
+    filteredQuestions.length,
+    quizScore,
+    lastEarnedXp,
+  ]);
+
+  // Freeze remaining time cleanly if tab is closed, reloaded, or navigated away mid-exam
+  useEffect(() => {
+    if (!selectedCategory || !isDisclaimerAccepted || isFinished || isReviewMode) return;
+    const handlePageHide = () => {
+      if (skipPersistRef.current) return;
+      const frozenTime =
+        endsAtRef.current !== null
+          ? Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000))
+          : timeLeft;
+      saveExamSession(selectedCategory, {
+        userAnswers,
+        visitedIds: Array.from(visitedIds),
+        flaggedIds: Array.from(flaggedIds),
+        selfGrades,
+        currentIndex,
+        timeLeft: frozenTime,
+        endsAt: null,
+        isDisclaimerAccepted: true,
+        isFinished: false,
+        isReviewMode: false,
+        isPaused: true,
+        savedAt: Date.now(),
+        totalCount: filteredQuestions.length,
+        quizScore,
+        lastEarnedXp,
+      });
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, [
+    selectedCategory,
+    isDisclaimerAccepted,
+    isFinished,
+    isReviewMode,
+    userAnswers,
+    visitedIds,
+    flaggedIds,
+    selfGrades,
+    currentIndex,
+    timeLeft,
+    filteredQuestions.length,
     quizScore,
     lastEarnedXp,
   ]);
@@ -377,14 +395,32 @@ function ExamContent() {
     [currentQuestion, isReviewMode],
   );
 
+  const handleSelfGrade = useCallback((questionId: string, grade: 'correct' | 'review') => {
+    setSelfGrades(prev => ({ ...prev, [questionId]: grade }));
+  }, []);
+
+  const answeredCount = useMemo(
+    () =>
+      filteredQuestions.filter(q => (userAnswers[q.id] || '').trim().length > 0).length,
+    [filteredQuestions, userAnswers],
+  );
+
   const handleFinish = useCallback(() => {
     if (isFinished || isReviewMode || filteredQuestions.length === 0) return;
 
     const entries: Array<{ id: string; isCorrect: boolean; topic: string }> = [];
     let correct = 0;
+    let gradableTotal = 0;
+    let writtenCount = 0;
     filteredQuestions.forEach(q => {
+      const isDefine = q.type === 'define' || q.options.length === 0;
+      if (isDefine) {
+        writtenCount++;
+        return;
+      }
+      gradableTotal++;
       const selected = userAnswers[q.id];
-      if (selected !== undefined) {
+      if (selected !== undefined && selected.trim().length > 0) {
         const isCorrect = selected === q.answer;
         if (isCorrect) correct++;
         entries.push({ id: q.id, isCorrect, topic: q.topic });
@@ -394,7 +430,7 @@ function ExamContent() {
     if (entries.length > 0) {
       const beforeXp = getProgress().xp;
       const examId = selectedCategory ? getExamIdentifier(selectedCategory) : undefined;
-      const updated = recordExamSubmission(entries, correct, filteredQuestions.length, examId);
+      const updated = recordExamSubmission(entries, correct, gradableTotal, examId);
       setProgressState(updated);
       setLastEarnedXp(Math.max(0, updated.xp - beforeXp));
       if (user) syncProgressToRemote(user.id);
@@ -403,7 +439,7 @@ function ExamContent() {
     }
 
     endsAtRef.current = null;
-    setQuizScore({ correct, total: filteredQuestions.length });
+    setQuizScore({ correct, total: gradableTotal, writtenCount });
     setIsFinished(true);
     setExamActive(false);
     if (timerRef.current) {
@@ -487,12 +523,14 @@ function ExamContent() {
   }, [currentQuestion, isReviewMode]);
 
   const navigateBackToList = useCallback(() => {
-    if (department) {
+    if (isMicrocomputerSource(selectedCategory)) {
+      router.push('/microcomputer');
+    } else if (department) {
       router.push(`/exam?department=${encodeURIComponent(department)}`);
     } else {
       router.push('/exam');
     }
-  }, [department, router]);
+  }, [selectedCategory, department, router]);
 
   const stopTimerAndFreeze = useCallback((): number | null => {
     const remaining =
@@ -516,11 +554,7 @@ function ExamContent() {
       }
       skipPersistRef.current = true;
       if (selectedCategory) {
-        try {
-          sessionStorage.removeItem(getSessionKey(selectedCategory));
-        } catch {
-          /* ignore */
-        }
+        clearExamSession(selectedCategory);
       }
       endsAtRef.current = null;
       setTimeLeft(null);
@@ -543,31 +577,34 @@ function ExamContent() {
     const frozenTimeLeft = stopTimerAndFreeze();
     skipPersistRef.current = true;
     if (selectedCategory) {
-      try {
-        const payload: StoredExamSession = {
-          userAnswers,
-          visitedIds: Array.from(visitedIds),
-          flaggedIds: Array.from(flaggedIds),
-          currentIndex,
-          timeLeft: frozenTimeLeft,
-          endsAt: null,
-          isDisclaimerAccepted: true,
-          isFinished: false,
-          isReviewMode: false,
-          isPaused: true,
-          savedAt: Date.now(),
-          quizScore,
-          lastEarnedXp,
-        };
-        sessionStorage.setItem(getSessionKey(selectedCategory), JSON.stringify(payload));
-      } catch {
-        /* ignore storage errors */
-      }
+      const payload: StoredExamSession = {
+        userAnswers,
+        visitedIds: Array.from(visitedIds),
+        flaggedIds: Array.from(flaggedIds),
+        selfGrades,
+        currentIndex,
+        timeLeft: frozenTimeLeft,
+        endsAt: null,
+        isDisclaimerAccepted: true,
+        isFinished: false,
+        isReviewMode: false,
+        isPaused: true,
+        savedAt: Date.now(),
+        totalCount: filteredQuestions.length,
+        quizScore,
+        lastEarnedXp,
+      };
+      saveExamSession(selectedCategory, payload);
       setPausedSessions(prev => ({
         ...prev,
         [selectedCategory]: {
-          answeredCount: Object.keys(userAnswers).length,
+          answeredCount: filteredQuestions.filter(
+            q => (userAnswers[q.id] || '').trim().length > 0,
+          ).length,
+          totalCount: filteredQuestions.length,
           timeLeft: frozenTimeLeft,
+          isPaused: true,
+          savedAt: Date.now(),
         },
       }));
     }
@@ -582,7 +619,9 @@ function ExamContent() {
     userAnswers,
     visitedIds,
     flaggedIds,
+    selfGrades,
     currentIndex,
+    filteredQuestions,
     quizScore,
     lastEarnedXp,
     setExamActive,
@@ -593,11 +632,7 @@ function ExamContent() {
     stopTimerAndFreeze();
     skipPersistRef.current = true;
     if (selectedCategory) {
-      try {
-        sessionStorage.removeItem(getSessionKey(selectedCategory));
-      } catch {
-        /* ignore */
-      }
+      clearExamSession(selectedCategory);
       setPausedSessions(prev => {
         if (!(selectedCategory in prev)) return prev;
         const next = { ...prev };
@@ -609,11 +644,13 @@ function ExamContent() {
     setMobileNavigatorOpen(false);
     setCurrentIndex(0);
     setUserAnswers({});
+    setSelfGrades({});
     setVisitedIds(new Set());
     setFlaggedIds(new Set());
     setLastEarnedXp(null);
     setIsFinished(false);
     setIsReviewMode(false);
+    setHasSavedSessionForCurrent(false);
     setQuizScore({ correct: 0, total: 0 });
     setTimeLeft(null);
     setIsDisclaimerAccepted(false);
@@ -653,10 +690,24 @@ function ExamContent() {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handlePrevious();
-      } else if ((e.key === 'f' || e.key === 'F') && !isReviewMode) {
+      } else if (
+        (e.key === 'f' || e.key === 'F') &&
+        !isReviewMode &&
+        currentQuestion.type !== 'true_false'
+      ) {
         e.preventDefault();
         toggleFlagCurrent();
-      } else if (!isReviewMode) {
+      } else if (!isReviewMode && currentQuestion.type !== 'define' && currentQuestion.options.length > 0) {
+        if (currentQuestion.type === 'true_false') {
+          if (e.key === '1' || e.key === 't' || e.key === 'T') {
+            e.preventDefault();
+            handleSelectAnswer('True');
+          } else if (e.key === '2' || e.key === 'f' || e.key === 'F') {
+            e.preventDefault();
+            handleSelectAnswer('False');
+          }
+          return;
+        }
         const idxMap: Record<string, number> = {
           '1': 0,
           '2': 1,
@@ -698,11 +749,7 @@ function ExamContent() {
 
   const clearCurrentSession = useCallback(() => {
     if (selectedCategory) {
-      try {
-        sessionStorage.removeItem(getSessionKey(selectedCategory));
-      } catch {
-        /* ignore */
-      }
+      clearExamSession(selectedCategory);
     }
   }, [selectedCategory]);
 
@@ -710,9 +757,11 @@ function ExamContent() {
     clearCurrentSession();
     setCurrentIndex(0);
     setUserAnswers({});
+    setSelfGrades({});
     setVisitedIds(new Set());
     setFlaggedIds(new Set());
     setLastEarnedXp(null);
+    setHasSavedSessionForCurrent(false);
     setMobileNavigatorOpen(false);
     setIsFinished(false);
     setIsReviewMode(false);
@@ -815,6 +864,33 @@ function ExamContent() {
             className="input-field pl-11 border-outline"
           />
         </div>
+
+        <Link
+          href="/microcomputer"
+          className="card-hover p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-primary/25 bg-primary-container/15 group"
+        >
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              <Cpu className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-headline-xl-mobile font-bold text-on-surface group-hover:text-primary transition-colors">
+                  Microcomputer &amp; Interfacing (Course Exam Prep)
+                </h2>
+                <span className="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container text-[10px] font-bold">
+                  Not an Exit Exam
+                </span>
+              </div>
+              <p className="text-label-sm text-on-surface-variant mt-1">
+                CSEg 4207 Chapters 1–6 quizzes, 50-question Final Exam, expanded summary notes, and full answer explanations.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-label-sm font-bold text-primary shrink-0">
+            Open Section <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </Link>
 
         <div className="space-y-6">
           {(() => {
@@ -1060,23 +1136,62 @@ function ExamContent() {
     );
   }
 
-  // --- DISCLAIMER MODAL ---
+  // --- DISCLAIMER / RESUME MODAL ---
   if (!isDisclaimerAccepted) {
+    const savedSummary: SavedSessionSummary | null =
+      hasSavedSessionForCurrent && selectedCategory
+        ? {
+            answeredCount,
+            totalCount: filteredQuestions.length,
+            timeLeft,
+            isPaused: true,
+            savedAt: Date.now(),
+          }
+        : null;
+
     return (
       <ExamDisclaimerModal
         selectedCategory={selectedCategory}
+        savedSession={savedSummary}
+        totalQuestions={filteredQuestions.length}
+        durationSeconds={getExamDurationSeconds(filteredQuestions.length, selectedCategory)}
         onAccept={() => {
+          setHasSavedSessionForCurrent(false);
           setIsDisclaimerAccepted(true);
           setExamActive(true);
+        }}
+        onResume={() => {
+          setHasSavedSessionForCurrent(false);
+          setIsDisclaimerAccepted(true);
+          setExamActive(true);
+        }}
+        onDiscard={() => {
+          if (selectedCategory) {
+            clearExamSession(selectedCategory);
+            setPausedSessions(prev => {
+              if (!(selectedCategory in prev)) return prev;
+              const next = { ...prev };
+              delete next[selectedCategory];
+              return next;
+            });
+          }
+          setUserAnswers({});
+          setSelfGrades({});
+          setVisitedIds(new Set());
+          setFlaggedIds(new Set());
+          setCurrentIndex(0);
+          setTimeLeft(null);
+          endsAtRef.current = null;
+          setHasSavedSessionForCurrent(false);
+          setIsFinished(false);
+          setIsReviewMode(false);
+          setQuizScore({ correct: 0, total: 0 });
+          setLastEarnedXp(null);
         }}
         onGoBack={() => {
           setExamActive(false);
           setSelectedCategory(null);
-          if (department) {
-            router.push(`/exam?department=${encodeURIComponent(department)}`);
-          } else {
-            router.push('/exam');
-          }
+          navigateBackToList();
         }}
       />
     );
@@ -1089,6 +1204,7 @@ function ExamContent() {
         quizScore={quizScore}
         filteredQuestions={filteredQuestions}
         userAnswers={userAnswers}
+        selfGrades={selfGrades}
         timeLeft={timeLeft}
         selectedCategory={selectedCategory}
         department={department}
@@ -1096,6 +1212,7 @@ function ExamContent() {
         topicMeta={topicMeta}
         formatTime={formatTime}
         getHumorMessage={getHumorMessage}
+        onSelfGrade={handleSelfGrade}
         onReview={() => {
           setIsFinished(false);
           setIsReviewMode(true);
@@ -1111,13 +1228,15 @@ function ExamContent() {
   return (
     <div className="flex flex-col h-dvh w-full bg-background overflow-hidden">
       <header className="relative h-14 bg-surface border-b border-outline-variant flex items-center justify-between px-4 lg:px-margin-desktop shrink-0 z-10 shadow-sm">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={handleRequestExit}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
-            aria-label={isReviewMode ? 'Exit Review' : 'Pause or Exit Exam'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors text-label-xs font-medium"
+            aria-label={isReviewMode ? 'Exit Review' : 'Pause or Abort Exam'}
           >
-            <X className="w-5 h-5" />
+            {isReviewMode ? <X className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+            <span className="hidden sm:inline">{isReviewMode ? 'Exit Review' : 'Pause / Exit'}</span>
           </button>
           <div className="h-5 w-px bg-outline-variant hidden md:block" />
           <div className="bg-surface-container-high px-3 py-1 rounded-full flex items-center gap-2">
@@ -1213,7 +1332,7 @@ function ExamContent() {
           ) : (
             <button
               onClick={handleFinish}
-              disabled={Object.keys(userAnswers).length === 0}
+              disabled={answeredCount === 0}
               className="btn-primary text-label-xs py-2 disabled:opacity-50"
             >
               Submit Exam
@@ -1229,10 +1348,12 @@ function ExamContent() {
             index={currentIndex}
             total={filteredQuestions.length}
             userAnswers={userAnswers}
+            selfGrades={selfGrades}
             isReviewMode={isReviewMode}
             isFlagged={flaggedIds.has(currentQuestion.id)}
             onToggleFlag={toggleFlagCurrent}
             onSelectAnswer={handleSelectAnswer}
+            onSelfGrade={handleSelfGrade}
             onNext={handleNext}
             onPrevious={handlePrevious}
             hasNext={currentIndex < filteredQuestions.length - 1}
@@ -1242,6 +1363,7 @@ function ExamContent() {
           <ExamNavigator
             filteredQuestions={filteredQuestions}
             userAnswers={userAnswers}
+            selfGrades={selfGrades}
             visitedQuestionIds={visitedIds}
             flaggedQuestionIds={flaggedIds}
             currentIndex={currentIndex}
@@ -1267,7 +1389,7 @@ function ExamContent() {
       {isExitModalOpen && (
         <ExamExitModal
           examTitle={selectedCategory === 'all' ? 'Full Mock' : selectedCategory || 'Exam'}
-          answeredCount={Object.keys(userAnswers).length}
+          answeredCount={answeredCount}
           totalCount={filteredQuestions.length}
           timeLeft={timeLeft}
           formatTime={formatTime}

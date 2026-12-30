@@ -4,9 +4,14 @@ export const TIMER_WARNING_SECONDS = 60;
 export const TIMER_URGENT_SECONDS = 300;
 export const POINTS_PER_QUESTION = 2;
 
+export const MICROCOMPUTER_CHAPTER_DURATION_SECONDS = 35 * 60; // 35 min for 20 MCQ + 10 Define
+
 export function getExamDurationSeconds(questionCount: number, category: string | null): number {
   if (category === 'Daily Challenge') {
     return questionCount * SECONDS_PER_QUESTION;
+  }
+  if (category && category.startsWith('Microcomputer Ch.')) {
+    return MICROCOMPUTER_CHAPTER_DURATION_SECONDS;
   }
   return EXAM_DURATION_SECONDS;
 }
@@ -19,6 +24,8 @@ export const topicMeta: Record<string, { icon: string; gradient: string; border:
   'Software Engineering': { icon: '\ud83d\udee0\ufe0f', gradient: 'from-rose-500/20 to-pink-500/20', border: 'border-rose-500/30' },
   'Data Structures': { icon: '\ud83e\uddf1', gradient: 'from-violet-500/20 to-purple-500/20', border: 'border-violet-500/30' },
   'Computer Architecture': { icon: '\ud83d\udd27', gradient: 'from-sky-500/20 to-blue-500/20', border: 'border-sky-500/30' },
+  'Microcomputer & Interfacing': { icon: '\ud83d\udd0c', gradient: 'from-amber-500/20 to-orange-500/20', border: 'border-amber-500/30' },
+  'Microcomputer Final Exam': { icon: '\ud83c\udf93', gradient: 'from-primary/20 to-secondary/20', border: 'border-primary/30' },
 };
 
 export const defaultMeta = { icon: '\ud83d\udcdd', gradient: 'from-primary/20 to-surface-container-highest', border: 'border-primary/30' };
